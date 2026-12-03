@@ -1,0 +1,181 @@
+package com.sandrox.fluvetro;
+
+import android.graphics.Canvas;
+import android.graphics.Rect;
+import android.view.SurfaceView;
+import android.view.TextureView;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.webkit.WebView;
+import java.util.Arrays;
+import java.util.Objects;
+
+/**
+ * Bounded live recording of ordinary Views in one explicit window. Call invalidate
+ * when source pixels change; geometry and scrolling are checked on existing frames.
+ * WebView, SurfaceView, TextureView and transformed/software content are outside
+ * this source's capabilities, rather than being replaced with a frozen capture.
+ */
+public final class ViewBackdrop implements BackdropSource {
+    private static final int MAX_CONTENT_CHECKS = 96;
+    private final View source;
+    private final Window window;
+    private int baseColor;
+    private Lease[] leases = new Lease[0];
+
+    public ViewBackdrop(View source, Window window, int baseColor) {
+        GlassSession.requireMainThread();
+        this.source = Objects.requireNonNull(source, "source");
+        this.window = Objects.requireNonNull(window, "window");
+        this.baseColor = baseColor;
+    }
+
+    /** Color behind transparent source pixels, supplied explicitly by the owner. */
+    public void setBaseColor(int color) {
+        GlassSession.requireMainThread();
+        if (baseColor == color) return;
+        baseColor = color; invalidate();
+    }
+
+    /** Invalidate after content changes, including changes to custom Canvas content. */
+    public void invalidate() {
+        GlassSession.requireMainThread();
+        // The snapshot changes on subscription changes only, not on every frame.
+        for (Lease lease : leases) if (!lease.closed) lease.invalidated.run();
+    }
+
+    @Override public Connection connect(View target, Runnable invalidated) {
+        GlassSession.requireMainThread();
+        Lease lease = new Lease(Objects.requireNonNull(target, "target"), Objects.requireNonNull(invalidated, "invalidated"));
+        leases = Arrays.copyOf(leases, leases.length + 1); leases[leases.length - 1] = lease;
+        return lease;
+    }
+
+    private final class Lease implements Connection {
+        private final View target;
+        private final Runnable invalidated;
+        private final int[] origin = new int[2], position = new int[2];
+        private final Rect region = new Rect(), bounds = new Rect(), sourceVisible = new Rect();
+        private final Rect previousVisible = new Rect(), ancestorClip = new Rect();
+        private final int[] ancestorOrigin = new int[2];
+        private final int[] rootOrigin = new int[2];
+        private boolean closed;
+        private int sourceX, sourceY, targetX, targetY, sourceWidth, sourceHeight, targetWidth, targetHeight;
+        private int scrollX, scrollY, remaining;
+
+        Lease(View target, Runnable invalidated) { this.target = target; this.invalidated = invalidated; }
+
+        @Override public Availability availability() {
+            if (closed || !source.isAttachedToWindow() || !target.isAttachedToWindow()
+                || !source.isShown() || !target.isShown() || source.getWidth() <= 0 || source.getHeight() <= 0
+                || target.getWidth() <= 0 || target.getHeight() <= 0 || window.peekDecorView() == null) return Availability.NOT_READY;
+            if ((window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0
+                || source.getWindowToken() != target.getWindowToken()
+                || source.getRootView() != target.getRootView() || source.getRootView() != window.peekDecorView()
+                || !aligned(source, true) || !aligned(target, false)) return Availability.UNSUPPORTED;
+            for (View ancestor = target; ancestor != null; ancestor = ancestor.getParent() instanceof View ? (View) ancestor.getParent() : null) {
+                if (ancestor == source) return Availability.UNSUPPORTED;
+            }
+            if (!visibleSource() || !visibleOnScreen(target, region)) return Availability.NOT_READY;
+            int marginX = RecordingBudget.SOURCE_MARGIN + (int) Math.ceil(12 * target.getResources().getDisplayMetrics().density);
+            int marginY = RecordingBudget.SOURCE_MARGIN + (int) Math.ceil(14 * target.getResources().getDisplayMetrics().density);
+            region.inset(-marginX, -marginY);
+            remaining = MAX_CONTENT_CHECKS;
+            return ordinaryContent(source) ? Availability.READY : Availability.UNSUPPORTED;
+        }
+
+        private boolean aligned(View start, boolean recordingSource) {
+            for (View view = start; view != null; view = view.getParent() instanceof View ? (View) view.getParent() : null) {
+                if (view.getAlpha() != 1 || view.getScaleX() != 1 || view.getScaleY() != 1
+                    || view.getRotation() != 0 || view.getRotationX() != 0 || view.getRotationY() != 0
+                    || view.getLayerType() == View.LAYER_TYPE_SOFTWARE
+                    // The shared window outline clips the final composition; it
+                    // is not an outline of the source subtree being recorded.
+                    || (recordingSource && view != window.peekDecorView() && view.getClipToOutline())) return false;
+            }
+            return true;
+        }
+
+        private boolean visibleSource() {
+            sourceVisible.setEmpty();
+            if (!visibleOnScreen(source, sourceVisible)) return false;
+            // View.draw records content without the source RenderNode's own
+            // clipBounds, so apply explicit rectangular ancestor clips here.
+            for (View view = source; view != null; view = view.getParent() instanceof View ? (View) view.getParent() : null) {
+                if (!view.getClipBounds(ancestorClip)) continue;
+                view.getLocationOnScreen(ancestorOrigin); ancestorClip.offset(ancestorOrigin[0], ancestorOrigin[1]);
+                if (!sourceVisible.intersect(ancestorClip)) { sourceVisible.setEmpty(); return false; }
+            }
+            return true;
+        }
+
+        private boolean visibleOnScreen(View view, Rect result) {
+            if (!view.getGlobalVisibleRect(result)) return false;
+            view.getRootView().getLocationOnScreen(rootOrigin);
+            result.offset(rootOrigin[0], rootOrigin[1]);
+            return true;
+        }
+
+        private boolean ordinaryContent(View view) {
+            if (--remaining < 0 || view instanceof SurfaceView || view instanceof TextureView || view instanceof WebView
+                || view.getLayerType() == View.LAYER_TYPE_SOFTWARE || view.getTag(R.id.fluvetro_material) != null) return false;
+            if (!(view instanceof ViewGroup)) return true;
+            ViewGroup group = (ViewGroup) view;
+            for (int index = 0; index < group.getChildCount(); index++) {
+                if (remaining <= 0) return false;
+                View child = group.getChildAt(index);
+                if (child.getVisibility() != View.VISIBLE || child.getAlpha() <= 0) { remaining--; continue; }
+                if (visibleOnScreen(child, bounds) && Rect.intersects(region, bounds)) {
+                    if (!ordinaryContent(child)) return false;
+                } else remaining--;
+            }
+            return true;
+        }
+
+        @Override public boolean updateGeometry() {
+            if (closed) return false;
+            source.getLocationOnScreen(origin); target.getLocationOnScreen(position);
+            visibleSource();
+            boolean changed = sourceX != origin[0] || sourceY != origin[1] || targetX != position[0] || targetY != position[1]
+                || sourceWidth != source.getWidth() || sourceHeight != source.getHeight()
+                || targetWidth != target.getWidth() || targetHeight != target.getHeight()
+                || scrollX != source.getScrollX() || scrollY != source.getScrollY() || source.isDirty()
+                || !previousVisible.equals(sourceVisible);
+            sourceX = origin[0]; sourceY = origin[1]; targetX = position[0]; targetY = position[1];
+            sourceWidth = source.getWidth(); sourceHeight = source.getHeight(); targetWidth = target.getWidth(); targetHeight = target.getHeight();
+            scrollX = source.getScrollX(); scrollY = source.getScrollY();
+            previousVisible.set(sourceVisible);
+            return changed;
+        }
+
+        @Override public void draw(Canvas canvas) {
+            if (closed) throw new IllegalStateException("Backdrop connection is closed");
+            source.getLocationOnScreen(origin); target.getLocationOnScreen(position);
+            int save = canvas.save();
+            try {
+                canvas.drawColor(baseColor);
+                if (visibleSource()) {
+                    canvas.clipRect(sourceVisible.left - position[0], sourceVisible.top - position[1],
+                        sourceVisible.right - position[0], sourceVisible.bottom - position[1]);
+                    canvas.translate(-(position[0] - origin[0]) - source.getScrollX(), -(position[1] - origin[1]) - source.getScrollY());
+                    source.draw(canvas);
+                }
+            } finally { canvas.restoreToCount(save); }
+        }
+
+        @Override public void close() {
+            GlassSession.requireMainThread();
+            if (closed) return;
+            closed = true;
+            for (int index = 0; index < leases.length; index++) {
+                if (leases[index] != this) continue;
+                Lease[] next = new Lease[leases.length - 1];
+                System.arraycopy(leases, 0, next, 0, index);
+                System.arraycopy(leases, index + 1, next, index, next.length - index);
+                leases = next; break;
+            }
+        }
+    }
+}

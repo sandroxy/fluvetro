@@ -1,0 +1,49 @@
+plugins { id "com.android.application" version "8.12.3" }
+
+android {
+    namespace = "com.sandrox.fluvetro.consumer"
+    compileSdk = 36
+    defaultConfig { applicationId = "com.sandrox.fluvetro.consumer"; minSdk = 23; targetSdk = 36; versionCode = 1; versionName = "development" }
+    buildTypes {
+        release { minifyEnabled = true; shrinkResources = true; proguardFiles getDefaultProguardFile("proguard-android-optimize.txt") }
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
+    lint { warningsAsErrors = true; disable "AndroidGradlePluginVersion" }
+}
+configurations.configureEach { resolutionStrategy.cacheChangingModulesFor 0, "seconds" }
+dependencies { implementation "io.github.sandroxy:fluvetro:${providers.gradleProperty('fluvetroVersion').get()}" }
+tasks.withType(JavaCompile).configureEach { options.compilerArgs.addAll(["-Xlint:all", "-Werror"]) }
+
+tasks.register("verifyBinaryInput") {
+    doLast {
+        def artifacts = configurations.releaseRuntimeClasspath.resolvedConfiguration.resolvedArtifacts
+        if (artifacts.size() != 1) throw new GradleException("Expected the standalone Fluvetro AAR without runtime dependencies: " + artifacts)
+        def input = artifacts.first()
+        if (input.moduleVersion.id.group != "io.github.sandroxy" || input.name != "fluvetro" || input.type != "aar") {
+            throw new GradleException("Consumer did not resolve the declared Fluvetro AAR")
+        }
+        new java.util.zip.ZipFile(input.file).withCloseable { aar ->
+            ["classes.jar", "AndroidManifest.xml", "proguard.txt"].each { name ->
+                if (aar.getEntry(name) == null) throw new GradleException("Missing AAR entry: " + name)
+            }
+            def entries = []
+            new java.util.jar.JarInputStream(aar.getInputStream(aar.getEntry("classes.jar"))).withCloseable { jar ->
+                def entry
+                while ((entry = jar.nextJarEntry) != null) entries.add(entry.name)
+            }
+            ["META-INF/fluvetro/LICENSE.txt", "META-INF/fluvetro/NOTICE.txt", "META-INF/fluvetro/backdrop-LICENSE.txt",
+             "META-INF/fluvetro/backdrop-NOTICE.txt"].each { name ->
+                if (!entries.contains(name)) throw new GradleException("Missing packaged attribution: " + name)
+            }
+            if (entries.any { it.endsWith('.class') && !it.startsWith('com/sandrox/fluvetro/') }) {
+                throw new GradleException("Unexpected classes embedded in the AAR")
+            }
+            def rules = aar.getInputStream(aar.getEntry("proguard.txt")).getText("UTF-8")
+            if (!rules.contains("OpticalRenderer") || !rules.contains("ThermalPolicy")) throw new GradleException("API-isolation rules are missing")
+        }
+        def digest = java.security.MessageDigest.getInstance("SHA-256").digest(input.file.bytes).encodeHex().toString()
+        def record = layout.buildDirectory.file("verification/aar-input.txt").get().asFile
+        record.parentFile.mkdirs(); record.text = "${input.moduleVersion.id}\n${digest}\n"
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn("verifyBinaryInput") }

@@ -1,0 +1,157 @@
+# Material contract
+
+Fluvetro provides native Android rendering and interaction bindings. The public
+API has no navigation destinations, application theme lookup or framework
+runtime dependency. All ownership, mutation, drawing and subscription operations
+run on the Android main thread.
+
+## Composition and geometry
+
+An ordinary surface has no selected item and uses the optical body, content,
+highlight, outer shadow and press light. A selector adds colored content and a
+moving refractive lens. Both use one engine and the same rules. The ordinary
+composition intentionally has no selected-content recording or moving lens;
+omitting those semantics does not select another optical preset.
+
+The current geometry is a capsule/circle or uniformly rounded rectangle. The
+default radius is half the shorter side. An explicit pixel radius is clamped to
+half the shorter side and participates in the same shader, clip and shadow
+calculations. This is not arbitrary-path or large-panel support. Dimensions,
+radius, position, native content, effective appearance and source are inputs;
+there are no per-widget blur, refraction, light or spring overrides.
+
+The full selector composition derives from the native port identified in the
+[source record](../native/android/vendor/backdrop/README.md). Its fixed recipe is:
+
+| Parameter | Value |
+| --- | --- |
+| Body blur and refraction band/amount | 8 dp, 24/24 dp |
+| Colored-content backdrop | 8 dp blur; 24/24 dp band/amount multiplied by press |
+| Moving lens | No additional blur; 10/14 dp band/amount multiplied by press; seven dispersion samples |
+| Body tint | Light `#FAFAFA`, dark `#121212`, alpha 102/255 |
+| Colored native content scale | 1 to 1.2 with press |
+| Interactive light | Opaque white uniform; PLUS Paint alpha at 8% overall and 15% local, driven by the light spring |
+| Outer shadow | 24 dp blur, 4 dp offset, 10% black |
+| Lens inner shadow | Up to 8 dp blur/offset, 15% black with press |
+| Body press scale | `1 + 16 dp / width * press` |
+| Lens press scale target | `(height in dp + 14) / (height in dp - 8)` |
+
+The optical source is recorded at stable scale in a compositing RenderNode.
+Recording invalidation remains live; this is not a bitmap snapshot. Fixed blur
+effects are reused until their inputs change. Original pixel/dp distinctions,
+rounding and compositing order are retained. Moving opacity into the interactive
+shader's white uniform is not equivalent to the current Paint-alpha composition.
+
+Motion uses mass-one analytic springs. Position and press use damping/stiffness
+1/1000; horizontal scale .6/250; vertical scale .7/250; velocity deformation
+.5/300; panel return 1/300; interactive light .5/300. Thresholds are .001 except
+velocity (.01) and panel displacement (.5 px). Selector velocity is the position
+spring's analytic velocity divided by the number of intervals. Frames use elapsed
+time and the system animator scale; the clock stops when settled or suspended.
+Ordinary press release has no selection-distance condition.
+
+## Background ownership
+
+`BackdropSource` opens one connection per material. A connection owns its
+target-relative geometry and an independently removable subscription. Closing
+one cannot unsubscribe another. Content invalidation, scrolling, resize and
+source/target movement update the recording on existing native frames. A source
+must exclude the material itself and preserve Canvas state around its drawing.
+Source changes and target motion are independent reasons to refresh.
+
+`ViewBackdrop` records ordinary View content in an explicitly supplied Window.
+The caller signals content changes with `invalidate()`; existing pre-draw and
+scroll events check geometry and source dirtiness. `ViewBackdrop` checks window
+identity, attachment, visibility, rectangular ancestor clipping and translation-only ancestry.
+Clipping changes invalidate the recording. Root-relative visible bounds are
+converted to screen coordinates before sampling, including in offset windows.
+It rejects outline clips on the source branch, self-sampling, secure windows,
+software layers and intersecting
+WebView, SurfaceView, TextureView or other material content. Its bounded
+hierarchy inspection allows at most 96 visited/considered views per admission.
+Exceeding that bound is unsupported by this source, not successful capture.
+This source's exclusions do not establish permanent limits for future providers.
+
+No source installs a constant frame loop, default full-screen bitmap cache or
+bridge-driven per-frame animation. A custom source must declare unavailable and
+unsupported cases honestly; a static image must not masquerade as a live source.
+Custom providers own equivalent coordinate, clipping and recursion guarantees.
+
+## Native semantics
+
+Native controls own commands, click/focus/disabled state and accessibility. Visual
+scaling does not change layout or hit bounds. Content callbacks draw native
+labels/content only; calling the bound View's `draw()` recursively is invalid.
+The supplied content is tinted by the effective appearance's content colors.
+
+`GlassSelection` binds at least two horizontal equal-width native children, with
+4 dp layout insets. It previews without changing committed state. Successful
+release invokes one native child click; the native handler calls `syncSelection`
+to accept the result. Cancellation, lost focus, hiding, disabled destinations or
+an unaccepted native click restores the committed selection. RTL and pointer
+handoff preserve the same state contract. The optional vertical-scroll arbitration
+changes input ownership only, never the optical recipe.
+
+The host owns text measurement and reflow. Keep long labels and large fonts
+readable; when a selector reflows vertically or needs unequal slots, use native
+drawing. Do not truncate content just to retain enhanced rendering. Ordinary
+surfaces do not impose a fixed content size or selection layout.
+
+Temporary removal, ordinary detachment, focus/window visibility and final closure
+are distinct hooks. Temporary restoration reconnects on the first draw after
+valid ancestry is restored. Suspension clears native pressed state. `PressFeedback`
+preserves a caller-supplied native ripple recipe while discarding queued animation
+instances, including before the first native draw. Custom feedback remains the
+caller's responsibility. `GlassLayout` forwards the suspension hooks;
+custom bindings must follow the [Android integration guide](../native/android/README-EN.md).
+
+## Admission, fallback and failure
+
+The library's minimum API is 23. Enhanced drawing requires API 33+, a hardware
+canvas, valid geometry/source and session admission. Unsupported systems use the
+owner's ordinary native drawing. API-specific renderer and thermal types remain
+isolated, with consumer rules preventing R8 cross-boundary optimization.
+
+One `GlassSession` owns the total budget and failure domain for related surfaces.
+Retain it across page hiding/restoration. Do not create one session per button to
+multiply the total allowance or recreate a failed session to retry automatically.
+Independent logical UI owners may have independent sessions. Other native
+renderers can join through `Participant` and the same `RecordingBudget` during
+migration; they do not obtain another budget or an independent failure latch.
+
+| Logical recording limit | Value |
+| --- | --- |
+| Sampling margin | 32 px |
+| Maximum edge | 4,096 px |
+| Per node | 786,432 pixels |
+| Per selector | 3,145,728 pixels |
+| Per session | 4,718,592 pixels |
+
+These conservative limits originated with one selector, an inline control and a
+small number of actions. They are not GPU-memory byte caps or proof that every
+area and combination fits. Whether a combination fits depends on its actual
+geometry and other active reservations. Reservations account for source/overflow, content,
+shadow and highlight layers before renderer creation and are released on
+suspension. Intermediate effects and platform caches add memory beyond these
+logical counts. Releasing references does not promise immediate OS memory return.
+
+`MaterialStatus` distinguishes disabled, not ready, unsupported, budget exceeded,
+temporary policy restriction, failed, rendered and closed. Only `RENDERED` means
+enhanced drawing succeeded. The owner supplies its native fallback; the library
+does not report fallback as optical success.
+
+Power saving, high text contrast, invalid/zero animator scale and severe thermal
+state temporarily restrict enhancement. Thermal restriction recovers at light
+or normal; moderate preserves the prior state. Low-RAM/low-memory admission,
+memory pressure, initialization, rendering and cleanup failures lock the session.
+Re-enabling never clears that lock. Final close removes subscriptions, policy
+listeners and reservations. Partial initialization cleans up previously acquired
+resources.
+
+## Platform scope
+
+There is no iOS implementation or framework adapter. Future RN, Uni and Flutter
+Android integration must separately verify native embedding, live background
+availability and composition cost; a native View alone does not establish all
+three capabilities. Source and device verification are described in
+[development](../DEVELOPMENT.md).

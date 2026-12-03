@@ -1,0 +1,17 @@
+.DS_Store
+.idea/
+.vscode/
+.gradle/
+.kotlin/
+build/
+.work/
+local.properties
+*.local.properties
+*.local.json
+__pycache__/
+*.pyc
+*.jks
+*.keystore
+.env
+.env.*
+/doc/dev/

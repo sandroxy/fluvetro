@@ -1,0 +1,233 @@
+package com.sandrox.fluvetro;
+
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.os.SystemClock;
+import android.view.MotionEvent;
+import android.view.View;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.filters.SdkSuppress;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+@SdkSuppress(minSdkVersion = 33)
+public final class MaterialLifecycleTest {
+    @Test public void independentSurfacesShareBudgetAndUnsubscribeIndividually() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            main(() -> {
+                assertEquals(4, host.source.connections);
+                assertTrue(host.session.budget().pixels() > 0);
+                assertTrue(host.session.budget().pixels() <= RecordingBudget.MAX_SESSION_PIXELS);
+                host.pill.setVisibility(View.GONE);
+                assertEquals(3, host.source.connections);
+            });
+            int[] before = new int[1]; main(() -> before[0] = host.source.recordings);
+            main(host::changeBackground);
+            await(() -> host.source.recordings > before[0] && host.circle.material().isMaterialReady());
+            main(() -> host.pill.setVisibility(View.VISIBLE)); awaitReady(host);
+            main(() -> assertEquals(4, host.source.connections));
+        } finally { finish(host); }
+    }
+
+    @Test public void temporaryDetachRestoresOnFirstDrawAndDoesNotReplayPress() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            main(() -> {
+                host.pill.setPressed(true);
+                host.pill.onStartTemporaryDetach();
+                assertFalse(host.pill.material().isMaterialReady()); assertFalse(host.pill.isPressed());
+                host.pill.onFinishTemporaryDetach();
+                assertFalse(host.pill.material().isMaterialReady());
+            });
+            await(() -> host.pill.material().isMaterialReady());
+            main(() -> {
+                assertEquals(0, host.pill.material().motion.progress(), 0);
+                host.root.removeView(host.circle); assertEquals(3, host.source.connections);
+                host.root.addView(host.circle, host.positioned(48, 48, 204, 120));
+            });
+            awaitReady(host);
+        } finally { finish(host); }
+    }
+
+    @Test public void policyRecoveryAndFailureLockHaveDifferentLifetimes() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            main(() -> {
+                host.session.thermalChanged(3);
+                assertEquals(GlassSession.State.POLICY_RESTRICTED, host.session.state());
+                assertNull(host.session.failure()); assertEquals(0, host.session.budget().pixels());
+                host.session.thermalChanged(2); assertFalse(host.session.allowed());
+                host.session.thermalChanged(1);
+            });
+            awaitReady(host);
+            main(() -> {
+                host.pill.material().renderer.release();
+                host.pill.material().renderer = new GlassMaterial.Renderer() {
+                    @Override public void draw(Canvas canvas, GlassMaterial material) { throw new IllegalStateException("test rendering failure"); }
+                    @Override public void drawOverflow(Canvas canvas) { }
+                    @Override public void release() { }
+                };
+                host.pill.invalidate();
+            });
+            await(() -> host.session.state() == GlassSession.State.FAILED);
+            main(() -> {
+                assertEquals(GlassSession.Failure.RENDERING, host.session.failure());
+                assertEquals(0, host.session.budget().pixels()); assertEquals(0, host.source.connections);
+                assertEquals(MaterialStatus.FAILED, host.circle.material().status());
+                host.session.setEnabled(false); host.session.setEnabled(true);
+                assertEquals(GlassSession.State.FAILED, host.session.state()); assertFalse(host.session.allowed());
+            });
+        } finally { finish(host); }
+    }
+
+    @Test public void sourceUpdatesMovementAndRestHaveSeparateRecordingBehavior() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host); frame(host.pill); frame(host.pill);
+            int[] before = new int[1]; main(() -> before[0] = host.source.recordings);
+            frame(host.pill); frame(host.pill);
+            main(() -> assertEquals("A still surface must reuse its source", before[0], host.source.recordings));
+            main(host::changeBackground); await(() -> host.source.recordings > before[0]);
+            main(() -> { before[0] = host.source.recordings; host.pill.setTranslationX(host.dp(10)); });
+            await(() -> host.source.recordings > before[0]);
+            main(() -> { before[0] = host.source.recordings; host.changeBackground(); host.pill.setTranslationX(host.dp(20)); });
+            await(() -> host.source.recordings > before[0]);
+            main(() -> assertTrue(host.pill.material().isMaterialReady()));
+        } finally { finish(host); }
+    }
+
+    @Test public void nativeSelectionPreviewsCancelsAndCommitsOnce() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            for (int direction : new int[] {View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL}) {
+                main(() -> { host.choices.setLayoutDirection(direction); host.choices.getChildAt(0).performClick(); });
+                await(() -> host.choices.material.isMaterialReady() && !host.choices.material.motion.running());
+                main(() -> {
+                    MaterialTestActivity.Choices group = host.choices;
+                    int before = group.commits;
+                    touch(group, MotionEvent.ACTION_DOWN, 0, group.getHeight() / 2f);
+                    touch(group, MotionEvent.ACTION_MOVE, 2, group.getHeight() / 2f);
+                    assertTrue(group.material.isPreviewing()); assertEquals(0, group.material.selectedIndex());
+                    touch(group, MotionEvent.ACTION_CANCEL, 2, group.getHeight() / 2f);
+                    assertEquals(before, group.commits); assertEquals(0, group.material.selectedIndex());
+                });
+                await(() -> !host.choices.material.motion.running());
+                main(() -> {
+                    MaterialTestActivity.Choices group = host.choices; int before = group.commits;
+                    touch(group, MotionEvent.ACTION_DOWN, 0, group.getHeight() / 2f);
+                    touch(group, MotionEvent.ACTION_MOVE, 1, group.getHeight() / 2f);
+                    touch(group, MotionEvent.ACTION_UP, 2, -group.getHeight());
+                    assertEquals(2, group.material.selectedIndex()); assertEquals(before + 1, group.commits);
+                    assertTrue(group.getChildAt(2).isSelected());
+                });
+                await(() -> !host.choices.material.motion.running());
+            }
+        } finally { finish(host); }
+    }
+
+    @Test public void softwareFallbackAndRecursiveSourcesCannotReportRendered() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            main(() -> {
+                Bitmap image = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+                try {
+                    assertFalse(host.pill.material().draw(new Canvas(image)));
+                    assertEquals(MaterialStatus.UNSUPPORTED, host.pill.material().status());
+                } finally { image.recycle(); }
+                BackdropSource.Connection cycle = new ViewBackdrop(host.root, host.getWindow(), 0).connect(host.pill, () -> { });
+                try { assertEquals(BackdropSource.Availability.UNSUPPORTED, cycle.availability()); }
+                finally { cycle.close(); }
+                host.session.close();
+                assertEquals(0, host.source.connections); assertEquals(0, host.session.budget().pixels());
+                assertEquals(MaterialStatus.CLOSED, host.pill.material().status());
+            });
+        } finally { finish(host); }
+    }
+
+    @Test public void verticalDragDisabledChoicesAndReflowKeepNativeAuthority() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            main(() -> {
+                MaterialTestActivity.Choices group = host.choices;
+                touch(group, MotionEvent.ACTION_DOWN, 0, group.getHeight() / 2f);
+                touch(group, MotionEvent.ACTION_MOVE, 0, group.getHeight() * 2);
+                assertFalse(group.material.isPreviewing()); assertEquals(0, group.commits);
+                touch(group, MotionEvent.ACTION_CANCEL, 0, group.getHeight() * 2);
+            });
+            await(() -> !host.choices.material.motion.running());
+            main(() -> {
+                MaterialTestActivity.Choices group = host.choices; group.getChildAt(2).setEnabled(false);
+                touch(group, MotionEvent.ACTION_DOWN, 0, group.getHeight() / 2f);
+                touch(group, MotionEvent.ACTION_MOVE, 1, group.getHeight() / 2f);
+                touch(group, MotionEvent.ACTION_UP, 2, group.getHeight() / 2f);
+                assertEquals(0, group.material.selectedIndex()); assertEquals(0, group.commits);
+                group.getChildAt(2).setEnabled(true);
+                for (int index = 0; index < group.getChildCount(); index++) {
+                    group.getChildAt(index).setLayoutParams(new android.widget.LinearLayout.LayoutParams(-1, host.dp(48)));
+                }
+                group.setOrientation(android.widget.LinearLayout.VERTICAL);
+                group.setLayoutParams(host.positioned(300, 160, 24, 330));
+            });
+            await(() -> host.choices.material.status() == MaterialStatus.UNSUPPORTED);
+            main(() -> {
+                assertEquals(GlassSession.State.AVAILABLE, host.session.state());
+                host.choices.getChildAt(1).performClick();
+                assertEquals(1, host.choices.material.selectedIndex()); assertEquals(1, host.choices.commits);
+                assertTrue(host.pill.material().isMaterialReady());
+            });
+        } finally { finish(host); }
+    }
+
+    static void awaitReady(MaterialTestActivity host) throws Exception {
+        try { await(() -> allReady(host)); }
+        catch (AssertionError failure) {
+            main(() -> {
+                String detail = "session=" + host.session.state() + ", failure=" + host.session.failure()
+                    + ", cause=" + host.session.failureCause() + ", connections=" + host.source.connections
+                    + ", budget=" + host.session.budget().pixels() + ", statuses=" + host.pill.material().status()
+                    + "," + host.circle.material().status() + "," + host.rectangle.material().status() + "," + host.choices.material.status();
+                throw new AssertionError(detail, host.session.failureCause());
+            });
+        }
+    }
+    static boolean allReady(MaterialTestActivity host) {
+        return host.pill.material().isMaterialReady() && host.circle.material().isMaterialReady()
+            && host.rectangle.material().isMaterialReady() && host.choices.material.isMaterialReady();
+    }
+    static MaterialTestActivity start() {
+        Intent intent = new Intent(InstrumentationRegistry.getInstrumentation().getContext(), MaterialTestActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return (MaterialTestActivity) InstrumentationRegistry.getInstrumentation().startActivitySync(intent);
+    }
+    static void finish(MaterialTestActivity host) { main(host::finish); InstrumentationRegistry.getInstrumentation().waitForIdleSync(); }
+    static void main(Runnable action) { InstrumentationRegistry.getInstrumentation().runOnMainSync(action); }
+    static void await(BooleanSupplier condition) throws Exception {
+        long deadline = SystemClock.uptimeMillis() + 6000; boolean[] ready = new boolean[1];
+        do { main(() -> ready[0] = condition.getAsBoolean()); if (ready[0]) return; Thread.sleep(20); } while (SystemClock.uptimeMillis() < deadline);
+        fail("Native material condition did not become true");
+    }
+    static void frame(View view) throws Exception {
+        CountDownLatch committed = new CountDownLatch(1);
+        main(() -> { view.getViewTreeObserver().registerFrameCommitCallback(committed::countDown); view.invalidate(); });
+        assertTrue(committed.await(5, TimeUnit.SECONDS));
+    }
+    private static void touch(MaterialTestActivity.Choices group, int action, int index, float y) {
+        View child = group.getChildAt(index); long now = SystemClock.uptimeMillis();
+        MotionEvent event = MotionEvent.obtain(now, now, action, child.getLeft() + child.getWidth() / 2f, y, 0);
+        try { group.dispatchTouchEvent(event); }
+        finally { event.recycle(); }
+    }
+}

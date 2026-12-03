@@ -1,0 +1,126 @@
+# Android 接入
+
+[English](README-EN.md)
+
+Fluvetro 使用原生 View，不依赖 Compose 或跨框架运行时。最低 API 23；增强绘制需要
+API 33 及以上。所有接口、订阅和绘制在主线程调用。
+
+## 本地依赖
+
+目前没有公开发布版本。安装 JDK 17 与 Android SDK 36，配置 `ANDROID_HOME` 或本目录
+被忽略的 `local.properties`，然后在仓库根目录执行：
+
+```sh
+native/android/gradlew -p native/android :fluvetro:publishReleasePublicationToLocalArtifactsRepository
+```
+
+输出目录为 `native/android/build/repository`。在消费工程的 Gradle 属性中明确提供
+`fluvetroRepository`，值为该目录的绝对路径，并添加 Maven 仓库：
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri(providers.gradleProperty("fluvetroRepository").get()) }
+    }
+}
+```
+
+在应用模块中添加依赖：
+
+```kotlin
+dependencies {
+    implementation("io.github.sandroxy:fluvetro:0.1.0-SNAPSHOT")
+}
+```
+
+此坐标是当前源码的本地开发版本，权威版本位置为 [gradle.properties](gradle.properties)。
+再次生成同版本本地制品后，使用 `--refresh-dependencies` 更新消费者缓存。
+也可以运行 `:fluvetro:assembleRelease`，将 `fluvetro/build/outputs/aar/fluvetro-release.aar`
+作为本地文件依赖。AAR 没有外部运行时依赖，并包含消费者 R8 规则与许可材料。
+
+## 普通表面
+
+应用创建并持有一个 `GlassSession`，显式启用。相关表面共享这个会话。有效外观与颜色
+由调用方提供，不从全局主题推断。下面的对象均在主线程创建：
+
+```java
+GlassSession session = new GlassSession(activity);
+session.setEnabled(true);
+ViewBackdrop backdrop = new ViewBackdrop(backgroundView, activity.getWindow(), backgroundColor);
+GlassAppearance appearance = new GlassAppearance(dark, normalContentColor, selectedContentColor);
+GlassLayout surface = new GlassLayout(activity, session, backdrop, appearance);
+surface.setBackground(nativeFallbackDrawable);
+surface.addView(nativeContentView);
+surface.setOnClickListener(view -> runApplicationAction());
+```
+
+`backgroundView` 与玻璃表面应位于同一窗口的独立兄弟分支，来源中不能包含玻璃自身。
+为表面设置实际布局尺寸，并为父容器保留视觉溢出的空间；不要扩大点击区域来容纳缩放。
+内容变化后调用 `backdrop.invalidate()`，自定义 Canvas 内容也需要通知。多个控件可共享
+同一个 `ViewBackdrop`，各自解除订阅不会相互覆盖。
+
+`GlassLayout` 已转发材质生命周期，提供普通 FrameLayout 的原生内容布局。内容使用
+`GlassAppearance.contentColor` 着色。默认形状为胶囊；宽高相同得到圆形。
+`surface.material().setCornerRadius(radiusPixels)` 设置统一圆角矩形，参数是实际像素。
+更新外观时调用 `setAppearance`，并同步更新背景来源底色与原生回退绘制。
+
+可编译的完整 Activity 示例见
+[ConsumerActivity](../../testing/android-consumer/src/main/java/com/sandrox/fluvetro/consumer/ConsumerActivity.java)。
+其中没有业务导航、底栏或选择状态。
+
+## 已有原生控件与选择容器
+
+`GlassSurface` 将材质绑定到已有 View；`Content.draw` 仅绘制原生文字、图标或内容，
+不能再次调用绑定 View 的 `draw()`。在宿主的 `draw` 中先调用 `material.draw(canvas)`；
+返回 `false` 时执行原来的 `super.draw(canvas)`。
+
+`GlassSelection` 绑定至少两个水平等宽的原生子控件，容器四边内距为 4 dp。
+传入每个子控件的原生内容绘制回调。点击处理仍归属原生子控件，其点击或选中回调中调用
+`syncSelection(index)` 同步已提交状态。拖动释放只触发一次原生 `performClick`；未被宿主
+接受的预览会恢复。`allowVerticalScroll` 只控制纵向滚动让路，不改变材质参数。
+
+选择绑定不决定原生文字布局。长文字或大字体需要纵向重排时，保留原生完整内容并使用
+原生绘制。绑定会拒绝不符合水平等宽布局的增强绘制；不能为保留材质强制截断文字。
+
+自定义绑定需要完整转发以下事件：
+
+| 原生事件 | 材质调用 |
+| --- | --- |
+| attach / detach | `attached()` / `detach()` |
+| layout | `geometryChangedByLayout()`，然后 `updateRegistration()` |
+| 视图或窗口可见性变化 | `updateRegistration()` |
+| 窗口焦点变化 | `focusChanged(focused)` |
+| RTL 变化 | `directionChanged()` |
+| 开始 / 结束临时移出 | `startTemporaryDetach()` / `finishTemporaryDetach()` |
+| 原生内容失效 | `inkChanged()` |
+| 普通表面的 drawable state / hotspot | `stateChanged()` / `hotspotChanged(x, y)` |
+| 选择容器的 intercept / touch | `intercept(event)` / `touch(event)` |
+
+页面被其他内容覆盖但仍处于 View 的可见树中时，宿主通过 `setMaterialVisible(false)`
+暂停材质，恢复时设回 `true`。最终不再使用绑定时调用 `close()`；临时 detach 不等于最终关闭。
+布局允许的额外绘制可通过 `setOverflow(ancestor, viewport)` 回放到指定祖先的 overlay，
+并裁剪到 viewport 的可见区域。它不创建另一份背景缓存，也不修改触摸区域。
+
+绑定会确保没有原生背景的 ViewGroup 也能进入自定义绘制，关闭绑定时恢复原来的
+`willNotDraw`。暂停时会清除原生按压状态并调用 `jumpDrawablesToCurrentState()`。
+若原生背景使用 `RippleDrawable`，可用 `new PressFeedback(nativeRipple)` 包装每个控件
+各自的波纹；它保留调用方的颜色与几何，通过重建相同的原生 Drawable 清除尚未首次绘制的
+延迟动画，防止页面恢复后重放旧按压。波纹内容与遮罩必须提供 `ConstantState`。
+自定义反馈 Drawable 由调用方提供等价的停止与恢复行为。
+
+## 状态与资源所有权
+
+`status()` 说明当前结果，只有 `RENDERED` 表示增强绘制成功。`NOT_READY`、`UNSUPPORTED`、
+`BUDGET_EXCEEDED`、`POLICY_RESTRICTED`、`DISABLED`、`FAILED` 与 `CLOSED` 分别保留其含义。
+始终提供可用的原生背景、内容和操作；不要把原生回退标记为玻璃渲染成功。
+
+暂时隐藏后继续使用同一会话，最终销毁逻辑所有者时调用 `session.close()`。
+`setEnabled(false)` 释放增强资源；再次启用会重新评估条件，但不清除失败锁。
+不要为每个控件分别创建会话绕开总预算，也不要通过重建会话自动重试渲染失败。
+确有独立生命周期的界面可以拥有独立会话。
+失败原因可通过 `session.failure()` 和 `session.failureCause()` 查询；不会自动重试。
+
+背景能力、默认光学规则、临时策略、资源上限与失败范围的完整定义见
+[材质契约](../../doc/materials.md)。真实项目的外观、手感与资源消耗需要在目标设备验证。

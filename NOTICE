@@ -1,0 +1,8 @@
+Fluvetro
+Copyright 2026 SandroX
+
+Contains native rendering and lifecycle code derived from Osservio,
+Copyright 2026 SandroX, licensed under the Apache License, Version 2.0.
+Optical programs, compositing recipe and motion parameters derive from
+AndroidLiquidGlass, Copyright 2025 Kyant, under the same license.
+See THIRD_PARTY_NOTICES.md and the notices packaged with the library.

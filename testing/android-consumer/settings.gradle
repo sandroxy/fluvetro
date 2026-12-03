@@ -1,0 +1,12 @@
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google(); mavenCentral()
+        exclusiveContent {
+            forRepository { maven { url = uri(providers.gradleProperty("fluvetroRepository").get()) } }
+            filter { includeModule("io.github.sandroxy", "fluvetro") }
+        }
+    }
+}
+rootProject.name = "FluvetroBinaryConsumer"

@@ -1,0 +1,20 @@
+{
+  "repository": "https://github.com/sandroxy/osservio",
+  "commit": "c1a33edfcc0b03c08136f2b646e355d7c3de9fcf",
+  "files": {
+    "InspectorTabShaders.java": "f47c9cbe052ed51147fa05bf6933bd80c4305f752b502624cd5891351d1136b2",
+    "InspectorTabRenderer.java": "d8ef50884353e4a18f36b38e25fdeadca3c513447344f62d222b3e3e1f745e8b",
+    "InspectorTabMotion.java": "5528848281a5a2ac334e3974d5c45e927836070d716f8ddd587fbca2ec32e7d3",
+    "InspectorSpring.java": "854e300a7893fe3ecf9f39445de7c4626d41d73d25d69f5d17260778e1cb5609",
+    "InspectorSelectionMaterial.java": "0340c1e3cc278d1b2c159bd23211ae0a77e1bdc3aa7c1737c9732fe090ec0c8f",
+    "InspectorTabGeometry.java": "4fb8fd1ece703166ded4ad11d59cc9ad139a059a1da92cd05de3c8ef1b534825",
+    "InspectorGlassBudget.java": "c8f060cf3ad9fd1643f648eb5fd67a53e435d0108048c26149cac43d4c1244f2",
+    "InspectorGlassSession.java": "6f8ecad5e9a745984e7af57e540a76dacb97fd8b845ba08b5be495b368f41b73",
+    "InspectorGlassThermal.java": "cb75abf6336634912245c3f2e4277ecdfef0bf5b4fc2a652bc25f4d212f135f6",
+    "InspectorTabBar.java": "df4b8d8a9870798e3b648aacf4c9e2ce3c509c0fd37751694d0b3442f171bf22",
+    "InspectorSegmentControl.java": "84a25353c626ebc9a8eadcb56f365abb1f0b545f3bb40a0f429f5f4d580b27f2",
+    "InspectorSegmentOverflow.java": "bfdb87df9ca7b3f60f9d3a382e03e03e5fc59de0bd5662c3a30d34e98122555d",
+    "InspectorEntryMaterial.java": "9d4bd18b53a7b159d251fa64c8ec57115951a5e4a517b8d5908c6f3c5c48e2aa",
+    "InspectorPressFeedback.java": "3a2dc439cc100dc8520d10d18641c0b3ad77a3c1d1a1fe9ba6601fdb852c5f33"
+  }
+}

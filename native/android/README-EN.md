@@ -1,0 +1,153 @@
+# Android integration
+
+[简体中文](README.md)
+
+Fluvetro uses native Views without Compose or a framework runtime. The minimum
+API is 23; enhancement requires API 33+. Call APIs, subscriptions and drawing on
+the main thread.
+
+## Local dependency
+
+No version is publicly released. Install JDK 17 and Android SDK 36, configure
+`ANDROID_HOME` or this directory's ignored `local.properties`, then run from the
+repository root:
+
+```sh
+native/android/gradlew -p native/android :fluvetro:publishReleasePublicationToLocalArtifactsRepository
+```
+
+The output is `native/android/build/repository`. Explicitly set the consumer's
+`fluvetroRepository` Gradle property to that directory's absolute path and add
+the Maven repository:
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri(providers.gradleProperty("fluvetroRepository").get()) }
+    }
+}
+```
+
+Add the dependency to the application module:
+
+```kotlin
+dependencies {
+    implementation("io.github.sandroxy:fluvetro:0.1.0-SNAPSHOT")
+}
+```
+
+This is the source tree's local development coordinate. The authoritative version
+is in [gradle.properties](gradle.properties). After rebuilding local artifacts
+under the same version, refresh consumer caches with `--refresh-dependencies`.
+Alternatively, run `:fluvetro:assembleRelease` and use
+`fluvetro/build/outputs/aar/fluvetro-release.aar` as a local file dependency. The
+AAR has no external runtime dependencies and includes consumer R8 rules and
+license material.
+
+## Ordinary surface
+
+The application owns and explicitly enables a `GlassSession`. Related surfaces
+share it. The caller supplies effective appearance and colors; the library does
+not infer them from a global theme. Create the following objects on the main thread:
+
+```java
+GlassSession session = new GlassSession(activity);
+session.setEnabled(true);
+ViewBackdrop backdrop = new ViewBackdrop(backgroundView, activity.getWindow(), backgroundColor);
+GlassAppearance appearance = new GlassAppearance(dark, normalContentColor, selectedContentColor);
+GlassLayout surface = new GlassLayout(activity, session, backdrop, appearance);
+surface.setBackground(nativeFallbackDrawable);
+surface.addView(nativeContentView);
+surface.setOnClickListener(view -> runApplicationAction());
+```
+
+Place `backgroundView` and the glass surface in separate sibling branches in the
+same window. The source must not contain the material itself. Give the surface
+actual layout dimensions and allow room for visual overflow in its parents;
+do not enlarge hit bounds to accommodate scaling. Call `backdrop.invalidate()`
+after source content changes, including custom Canvas drawing. Multiple controls
+may share a `ViewBackdrop`; unsubscribing one does not overwrite another.
+
+`GlassLayout` forwards lifecycle events and uses normal FrameLayout child layout.
+Content is tinted with `GlassAppearance.contentColor`. Its default shape is a
+capsule; equal width and height produce a circle. Use
+`surface.material().setCornerRadius(radiusPixels)` for a uniformly rounded
+rectangle, with a radius in actual pixels. Update `setAppearance`, the source's
+base color and native fallback drawing together when effective appearance changes.
+
+A complete, compilable Activity is provided in
+[ConsumerActivity](../../testing/android-consumer/src/main/java/com/sandrox/fluvetro/consumer/ConsumerActivity.java).
+It has no application navigation, bottom bar or selected state.
+
+## Existing controls and choice containers
+
+`GlassSurface` binds an existing View. `Content.draw` draws only its native text,
+icons or content; it must not call the bound View's `draw()` again. In the owner's
+`draw`, first call `material.draw(canvas)` and use the original `super.draw(canvas)`
+when it returns `false`.
+
+`GlassSelection` binds at least two horizontal equal-width native children, with
+4 dp insets on all sides of the container. Supply each child's native-content
+drawing callback. Native children retain click ownership; their click or checked
+handler calls `syncSelection(index)` to synchronize committed state. Drag release
+invokes one native `performClick`. An unaccepted preview returns to the committed
+selection. `allowVerticalScroll` changes scroll arbitration only, never optical
+parameters.
+
+Selection binding does not own native text layout. Preserve full content and
+native drawing when long labels or large fonts require vertical reflow. The
+binding rejects enhanced drawing for layouts that are not horizontal equal slots.
+Do not truncate text solely to keep enhancement.
+
+Custom bindings must forward the complete lifecycle:
+
+| Native event | Material call |
+| --- | --- |
+| Attach / detach | `attached()` / `detach()` |
+| Layout | `geometryChangedByLayout()`, then `updateRegistration()` |
+| View or window visibility change | `updateRegistration()` |
+| Window focus change | `focusChanged(focused)` |
+| RTL change | `directionChanged()` |
+| Start / finish temporary detach | `startTemporaryDetach()` / `finishTemporaryDetach()` |
+| Native content invalidation | `inkChanged()` |
+| Ordinary surface drawable state / hotspot | `stateChanged()` / `hotspotChanged(x, y)` |
+| Choice-container interception / touch | `intercept(event)` / `touch(event)` |
+
+When a page is covered while remaining visible in the View hierarchy, the host
+uses `setMaterialVisible(false)` and restores it to `true` when uncovered. Call
+`close()` when a binding is no longer used; temporary detachment is not final
+closure. Optional overflow can be replayed into an explicit ancestor's overlay
+with `setOverflow(ancestor, viewport)`, clipped to the viewport's visible area.
+It does not create another backdrop cache or modify touch bounds.
+
+The binding enables custom drawing even for a ViewGroup with no native background
+and restores its original `willNotDraw` value on close. Suspension clears native
+pressed state and calls `jumpDrawablesToCurrentState()`. For a native
+`RippleDrawable`, wrap each control's own ripple with `new PressFeedback(nativeRipple)`.
+It preserves the supplied colors and geometry while recreating the same native
+drawable to discard animations queued before their first draw, preventing an old
+press from replaying when the page returns. Ripple content and masks must expose
+`ConstantState`. Custom feedback drawables require equivalent suspension and
+restoration behavior from the caller.
+
+## Status and resource ownership
+
+`status()` reports the outcome. Only `RENDERED` means enhancement succeeded.
+`NOT_READY`, `UNSUPPORTED`, `BUDGET_EXCEEDED`, `POLICY_RESTRICTED`, `DISABLED`,
+`FAILED` and `CLOSED` remain distinct. Always provide usable native backgrounds,
+content and actions; do not label native fallback as successful glass rendering.
+
+Reuse the session after temporary hiding; call `session.close()` when its logical
+owner is destroyed. `setEnabled(false)` releases enhanced resources. Re-enabling
+reassesses conditions without clearing a failure lock. Do not create one session
+per control to bypass the total budget, or recreate a session to retry rendering
+failures automatically. UI owners with genuinely independent lifetimes may use
+independent sessions.
+Inspect `session.failure()` and `session.failureCause()` for failure details;
+failures do not trigger automatic retries.
+
+The [material contract](../../doc/materials.md) defines background capabilities,
+optical defaults, temporary policy, resource limits and failure scope. Verify
+appearance, interaction and resource cost in the real application on target devices.

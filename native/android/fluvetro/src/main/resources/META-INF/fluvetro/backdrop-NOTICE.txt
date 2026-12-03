@@ -1,0 +1,27 @@
+AndroidLiquidGlass
+Copyright 2025 Kyant
+Licensed under the Apache License, Version 2.0.
+https://github.com/Kyant0/AndroidLiquidGlass
+Upstream commit: eb4a0ea2e17542ea28c2e71088f7dd9acf77aad5
+
+Native port: Osservio, Copyright 2026 SandroX, Apache License, Version 2.0.
+https://github.com/sandroxy/osservio
+Native source commit: c1a33edfcc0b03c08136f2b646e355d7c3de9fcf
+
+Fluvetro preserves the four AGSL programs and the native default optical,
+compositing and spring parameters. The native port uses Android Views,
+RenderNodes, RuntimeShader and analytic springs instead of Compose wrappers.
+It includes bounded stable-scale source recording, reused blur effects, shared
+resource admission, explicit lifecycle ownership and cancellation-safe selection.
+
+Fluvetro separates ordinary surfaces from optional selection binding, supplies
+appearance and background through public contracts, supports independent source
+subscriptions and adds explicit rendering outcomes. Ordinary surfaces omit
+selector layers. Unused non-lens inner-shadow nodes and the unused lens
+interactive-light instance are not constructed; conservative recording limits remain.
+Shape radius follows the supplied geometry. Component-specific optical recipes,
+wide-choice calibration and application navigation are not included. Native
+controls retain commands, layout and accessibility. Source, coordinates, clipping,
+policy, failure isolation and teardown are maintained by the native bindings.
+Native deferred-ripple disposal is retained with caller-supplied ripple colors
+and geometry. Application-specific whole-row hotspot rules are not inherited.
