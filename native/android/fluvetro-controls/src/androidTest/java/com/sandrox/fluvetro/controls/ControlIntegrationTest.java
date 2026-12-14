@@ -153,6 +153,22 @@ public final class ControlIntegrationTest {
         });
     }
 
+    @Test public void frameworkLayoutCannotEraseTheInsetOfAConfiguredSelection() throws Exception {
+        main(() -> {
+            host.choices.setPadding(0, 0, 0, 0);
+            host.choices.requestLayout();
+        });
+        frame();
+        main(() -> {
+            View first = host.choices.getChildAt(0);
+            assertEquals(host.dp(4), first.getLeft());
+            assertEquals(host.dp(4), first.getTop());
+            assertEquals(host.choices.getHeight() - 2 * host.dp(4), first.getHeight());
+            assertTrue(first.isSelected());
+            assertEquals(MaterialStatus.RENDERED, host.choices.status());
+        });
+    }
+
     @Test public void reflowPreservesFullLabelsAndReturnsToEnhancedHorizontalLayout() throws Exception {
         main(() -> host.choices.configure(SELECTOR.replace("Two", "A much longer label for accessibility")));
         await(() -> host.choices.getOrientation() == LinearLayout.VERTICAL && host.choices.status() == MaterialStatus.UNSUPPORTED && host.height > 56);

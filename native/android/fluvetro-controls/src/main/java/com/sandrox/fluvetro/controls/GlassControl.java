@@ -2,6 +2,7 @@ package com.sandrox.fluvetro.controls;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
@@ -79,8 +80,7 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
             setOrientation(HORIZONTAL);
         }
         options = next; configuration = json; selected = options.selected;
-        int inset = options.selection() ? dp(4) : 0;
-        setPadding(inset, inset, inset, inset);
+        applyContentInset();
         setOnClickListener(options.clickable ? view -> {
             if (presented && options.active && isEnabled()) emit("press", status().name(), "", 0);
         } : null);
@@ -263,8 +263,26 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
         if (isAttachedToWindow() && !pendingLayout) { pendingLayout = true; post(layoutChildren); }
     }
 
+    @Override protected void onConfigurationChanged(Configuration next) {
+        super.onConfigurationChanged(next);
+        if (options == null) return;
+        // A framework may consume font-scale changes without recreating the Activity.
+        for (int i = 0; i < getChildCount(); i++) ((Label) getChildAt(i)).setTextSize(options.textSize);
+        requestLayout(); scheduleLayout();
+    }
+
+    private void applyContentInset() {
+        int inset = options.selection() ? dp(4) : 0;
+        if (getPaddingLeft() != inset || getPaddingRight() != inset ||
+            getPaddingTop() != inset || getPaddingBottom() != inset) {
+            setPadding(inset, inset, inset, inset);
+        }
+    }
+
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         if (options == null || getChildCount() == 0) { super.onMeasure(widthSpec, heightSpec); return; }
+        // Framework layout can reset padding after configure(). Slot and lens geometry must agree.
+        applyContentInset();
         int contentWidth = Math.max(1, MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight());
         int slot = contentWidth / getChildCount();
         boolean vertical = false;

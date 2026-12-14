@@ -98,7 +98,9 @@ drawing changes pixels without invalidating its View, increment `revision`
 on the React Native or classic source, or call `source.refresh()` in uni-app x.
 Avoid per-frame JS position updates and image transfers.
 
-Size each control explicitly. Leave room for expansion and shadows in its
+Size each control explicitly. The control owns its internal padding. Apply extra
+spacing outside it and handle `layout` events when the font scale changes.
+Leave room for expansion and shadows in its
 parent while respecting scroll clipping. Layout edge rounding, clipping and the
 actual background pixels affect comparisons. Let the control draw its background
 and content. Avoid framework backgrounds, borders, scaling, extra touch layers
