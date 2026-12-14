@@ -66,8 +66,8 @@ Use the version from `native/android/gradle.properties`. The first command creat
 local outputs only; the consumer never rebuilds or imports library sources.
 `verifyBinaryInput` checks the single runtime dependency, namespace isolation,
 packaged notices and API-boundary rules, recording the resolved AAR's SHA-256.
-The release build enables R8 and resource shrinking. The consumer has an ordinary
-surface, with no selected item, bottom bar, application theme or Osservio input.
+The release build enables R8 and resource shrinking. The consumer uses a
+standalone ordinary surface, a native background and its own appearance.
 Do not replace this binary check with an included source project.
 
 These commands do not install the consumer, publish a release or establish

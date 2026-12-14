@@ -116,7 +116,11 @@ public final class MaterialPixelsTest {
                 int[] current = new int[2]; host.pill.getLocationOnScreen(current);
                 return current[0] != previous[0] || current[1] != previous[1];
             });
-            awaitReady(host); frame(host.root); frame(host.root);
+            // Only the left 90 dp of the source remains visible. The circle
+            // lies entirely outside it even after the window moves.
+            await(() -> host.pill.material().isMaterialReady()
+                && host.circle.material().status() == MaterialStatus.NOT_READY);
+            frame(host.root); frame(host.root);
             assertArrayEquals("Window offsets must not move the source clip inside the material", before, pixels(host, host.pill));
         } finally { finish(host); }
     }
@@ -164,8 +168,20 @@ public final class MaterialPixelsTest {
                 assertFalse(host.pill.isPressed()); assertNotSame(ripple, feedback.getDrawable(0));
                 assertNull(feedback.getConstantState()); host.pill.setVisibility(View.VISIBLE);
             });
-            frame(host.root);
-            assertArrayEquals("Restoring native drawing must not play the old press", before, pixels(host, host.pill));
+            for (int index = 0; index < 8; index++) {
+                frame(host.root);
+                assertArrayEquals("Restoring native drawing must not play the old press", before, pixels(host, host.pill));
+            }
+            // A queued ripple may submit a transparent first buffer. Verify
+            // that stale-feedback disposal did not suppress a real new press.
+            main(() -> host.pill.setPressed(true));
+            boolean changed = false;
+            for (int index = 0; index < 8 && !changed; index++) {
+                frame(host.root);
+                changed = !java.util.Arrays.equals(before, pixels(host, host.pill));
+            }
+            main(() -> host.pill.setPressed(false));
+            assertTrue("Holding a visible control must still show feedback", changed);
         } finally { finish(host); }
     }
 

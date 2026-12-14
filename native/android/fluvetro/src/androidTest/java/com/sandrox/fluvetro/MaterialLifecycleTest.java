@@ -192,6 +192,72 @@ public final class MaterialLifecycleTest {
         } finally { finish(host); }
     }
 
+    @Test public void disablingDuringADragCannotCommitOrLeaveAPreview() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            main(() -> {
+                MaterialTestActivity.Choices group = host.choices;
+                float y = group.getHeight() / 2f;
+                touch(group, MotionEvent.ACTION_DOWN, 0, y);
+                touch(group, MotionEvent.ACTION_MOVE, 1, y);
+                assertTrue(group.material.isPreviewing());
+                group.setEnabled(false);
+                touch(group, MotionEvent.ACTION_UP, 2, y);
+                assertEquals(0, group.commits);
+                assertEquals(0, group.material.selectedIndex());
+                assertFalse(group.material.isPreviewing());
+            });
+        } finally { finish(host); }
+    }
+
+    @Test public void holdingASettledSurfaceKeepsOverflowWithoutRerecordingItsBackdrop() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            main(() -> host.pill.material().setOverflow(host.root, host.root));
+            awaitReady(host); frame(host.pill);
+            int[] recorded = new int[1];
+            main(() -> {
+                recorded[0] = host.source.recordings;
+                host.pill.drawableHotspotChanged(24, 20);
+                host.pill.setPressed(true);
+            });
+            await(() -> host.pill.material().motion.progress() == 1 && !host.pill.material().motion.running());
+            frame(host.pill);
+            main(() -> {
+                assertTrue(host.pill.material().marginX > 0);
+                assertEquals(recorded[0], host.source.recordings);
+                host.pill.setPressed(false);
+            });
+            await(() -> !host.pill.material().motion.running());
+            frame(host.pill);
+            main(() -> assertEquals(0, host.pill.material().marginX));
+        } finally { finish(host); }
+    }
+
+    @Test public void nonOverlappingAndHiddenBackdropsCannotReportLivePixels() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            main(() -> host.background.setClipBounds(new android.graphics.Rect(0, 0, host.dp(70), host.background.getHeight())));
+            frame(host.root); frame(host.root);
+            main(() -> {
+                assertTrue(host.pill.material().isMaterialReady());
+                assertEquals(MaterialStatus.NOT_READY, host.circle.material().status());
+                host.background.setClipBounds(null);
+            });
+            awaitReady(host);
+            main(() -> host.background.setVisibility(View.INVISIBLE));
+            frame(host.root); frame(host.root);
+            main(() -> {
+                assertEquals(MaterialStatus.NOT_READY, host.pill.material().status());
+                host.background.setVisibility(View.VISIBLE);
+            });
+            awaitReady(host);
+        } finally { finish(host); }
+    }
+
     static void awaitReady(MaterialTestActivity host) throws Exception {
         try { await(() -> allReady(host)); }
         catch (AssertionError failure) {

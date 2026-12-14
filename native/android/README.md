@@ -68,7 +68,7 @@ surface.setOnClickListener(view -> runApplicationAction());
 
 可编译的完整 Activity 示例见
 [ConsumerActivity](../../testing/android-consumer/src/main/java/com/sandrox/fluvetro/consumer/ConsumerActivity.java)。
-其中没有业务导航、底栏或选择状态。
+示例使用独立的普通表面，点击后更新其下方的原生背景。
 
 ## 已有原生控件与选择容器
 

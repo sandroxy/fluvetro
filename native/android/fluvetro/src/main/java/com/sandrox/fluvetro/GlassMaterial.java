@@ -155,8 +155,11 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
         geometryChangedByLayout();
         view.getLocationOnScreen(location); view.getWindowVisibleDisplayFrame(visibleWindow);
         try {
-            if (x != location[0] || y != location[1] || connection.updateGeometry()) {
-                x = location[0]; y = location[1]; contentChanged();
+            boolean sourceMoved = connection.updateGeometry();
+            if (x != location[0] || y != location[1] || sourceMoved) {
+                // Pre-draw still belongs to this frame. A posted invalidation
+                // alone leaves the previous recording under a moving target.
+                x = location[0]; y = location[1]; sourceVersion++; view.invalidate();
             }
         } catch (RuntimeException | LinkageError | OutOfMemoryError unavailable) { session.fail(GlassSession.Failure.RENDERING, unavailable); }
         return true;
@@ -169,7 +172,11 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
     }
 
     /** Forward content/label invalidation, excluding a draw callback currently being recorded. */
-    public final void inkChanged() { if (!capturing) { inkVersion++; contentChanged(); } }
+    public final void inkChanged() {
+        if (capturing || closed) return;
+        inkVersion++;
+        if (registered && session.allowed()) view.postInvalidateOnAnimation();
+    }
 
     /** Forward layout/size changes; no global pixel/dp conversion or rounding is introduced. */
     public final void geometryChangedByLayout() {

@@ -129,11 +129,13 @@ public final class GlassSelection extends GlassMaterial {
 
     /** Forward onInterceptTouchEvent before the ViewGroup's own implementation. */
     public boolean intercept(MotionEvent event) {
-        if (!isMaterialReady() || !group.isEnabled()) return false;
+        if (!group.isEnabled()) { if (selection.held()) cancelGesture(); return false; }
+        if (!isMaterialReady()) return false;
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 lastX = downX = event.getX(); downY = event.getY(); pointer = event.getPointerId(0);
-                if (event.getX() >= lensX() && event.getX() <= lensX() + slotWidth()) {
+                View current = group.getChildAt(selection.selected());
+                if (current != null && current.isEnabled() && event.getX() >= lensX() && event.getX() <= lensX() + slotWidth()) {
                     startFrameTime(event.getEventTime() * 1_000_000L);
                     pending = allowVerticalScroll; dragging = !allowVerticalScroll;
                     selection.hold(getHeight() / density); if (!allowVerticalScroll) parentIntercept(true);
@@ -170,6 +172,7 @@ public final class GlassSelection extends GlassMaterial {
 
     /** Forward onTouchEvent. Successful release uses the native child's performClick exactly once. */
     public boolean touch(MotionEvent event) {
+        if (!group.isEnabled()) { if (selection.held()) cancelGesture(); return false; }
         if (!isMaterialReady()) return false;
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: return true;
@@ -190,7 +193,8 @@ public final class GlassSelection extends GlassMaterial {
                     dragTo(event.getX(released));
                     int destination = selection.destination();
                     View child = group.getChildAt(destination);
-                    if (child == null || !child.isEnabled()) { cancelGesture(); return true; }
+                    if (child == null || !child.isEnabled() || child.getVisibility() != View.VISIBLE
+                        || contentAvailability() != BackdropSource.Availability.READY) { cancelGesture(); return true; }
                     selection.settle(destination, getHeight() / density); clearPointer();
                     child.performClick();
                     // Native state remains authoritative if the owner rejects or ignores the action.

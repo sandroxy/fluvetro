@@ -25,7 +25,7 @@ public final class RecordingBudget {
         return reserve(owner, w * h, w * h, w, h);
     }
 
-    /** Allows other native renderers to participate in the same session budget during integration. */
+    /** Admits a renderer's largest node, total recording area and maximum dimensions together. */
     public boolean reserve(Object owner, long largestNode, long total, long width, long height) {
         Objects.requireNonNull(owner, "owner");
         if (width <= 0 || height <= 0 || width > MAX_EDGE || height > MAX_EDGE

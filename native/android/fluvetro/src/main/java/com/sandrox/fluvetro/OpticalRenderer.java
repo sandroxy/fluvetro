@@ -78,7 +78,7 @@ final class OpticalRenderer implements GlassMaterial.Renderer {
                 lens = new Surface("Selection lens", true);
             }
         }
-        // Retain the overflow used by the enlarged control without wrapping or reparenting pages.
+        // Keep the sampling region stable as the material expands under pressure.
         int overflowX = (int) Math.ceil(material.dp(12)), overflowY = (int) Math.ceil(material.dp(14));
         int widthWithOverflow = (int) Math.ceil(width + material.dp(24));
         int heightWithOverflow = (int) Math.ceil(height + material.dp(28));

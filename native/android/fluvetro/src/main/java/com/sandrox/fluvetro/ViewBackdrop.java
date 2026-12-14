@@ -61,7 +61,7 @@ public final class ViewBackdrop implements BackdropSource {
         private final Rect previousVisible = new Rect(), ancestorClip = new Rect();
         private final int[] ancestorOrigin = new int[2];
         private final int[] rootOrigin = new int[2];
-        private boolean closed;
+        private boolean closed, sourceShown, sourceAligned, targetAligned, secure;
         private int sourceX, sourceY, targetX, targetY, sourceWidth, sourceHeight, targetWidth, targetHeight;
         private int scrollX, scrollY, remaining;
 
@@ -78,7 +78,8 @@ public final class ViewBackdrop implements BackdropSource {
             for (View ancestor = target; ancestor != null; ancestor = ancestor.getParent() instanceof View ? (View) ancestor.getParent() : null) {
                 if (ancestor == source) return Availability.UNSUPPORTED;
             }
-            if (!visibleSource() || !visibleOnScreen(target, region)) return Availability.NOT_READY;
+            if (!visibleSource() || !visibleOnScreen(target, region)
+                || !Rect.intersects(sourceVisible, region)) return Availability.NOT_READY;
             int marginX = RecordingBudget.SOURCE_MARGIN + (int) Math.ceil(12 * target.getResources().getDisplayMetrics().density);
             int marginY = RecordingBudget.SOURCE_MARGIN + (int) Math.ceil(14 * target.getResources().getDisplayMetrics().density);
             region.inset(-marginX, -marginY);
@@ -137,12 +138,17 @@ public final class ViewBackdrop implements BackdropSource {
         @Override public boolean updateGeometry() {
             if (closed) return false;
             source.getLocationOnScreen(origin); target.getLocationOnScreen(position);
-            visibleSource();
+            boolean shown = source.isAttachedToWindow() && source.isShown() && visibleSource();
+            boolean canSample = aligned(source, true), canDraw = aligned(target, false);
+            boolean protectedWindow = (window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0;
+            if (!shown) sourceVisible.setEmpty();
             boolean changed = sourceX != origin[0] || sourceY != origin[1] || targetX != position[0] || targetY != position[1]
                 || sourceWidth != source.getWidth() || sourceHeight != source.getHeight()
                 || targetWidth != target.getWidth() || targetHeight != target.getHeight()
-                || scrollX != source.getScrollX() || scrollY != source.getScrollY() || source.isDirty()
+                || scrollX != source.getScrollX() || scrollY != source.getScrollY() || (shown && source.isDirty())
+                || sourceShown != shown || sourceAligned != canSample || targetAligned != canDraw || secure != protectedWindow
                 || !previousVisible.equals(sourceVisible);
+            sourceShown = shown; sourceAligned = canSample; targetAligned = canDraw; secure = protectedWindow;
             sourceX = origin[0]; sourceY = origin[1]; targetX = position[0]; targetY = position[1];
             sourceWidth = source.getWidth(); sourceHeight = source.getHeight(); targetWidth = target.getWidth(); targetHeight = target.getHeight();
             scrollX = source.getScrollX(); scrollY = source.getScrollY();

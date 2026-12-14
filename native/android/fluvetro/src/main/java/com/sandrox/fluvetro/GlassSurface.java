@@ -26,8 +26,8 @@ public final class GlassSurface extends GlassMaterial {
     public void stateChanged() {
         if (!view.isEnabled()) { release(); invalidate(); return; }
         if (isMaterialReady()) {
-            startFrameTime(System.nanoTime());
-            motion.setPressed(view.isPressed(), getHeight() / density); kick();
+            motion.setPressed(view.isPressed(), getHeight() / density);
+            if (motion.running()) { startFrameTime(System.nanoTime()); kick(); }
         }
         invalidate();
     }
@@ -35,15 +35,16 @@ public final class GlassSurface extends GlassMaterial {
     /** Forward drawableHotspotChanged without capturing or synthesizing input events. */
     public void hotspotChanged(float x, float y) {
         if (Float.isNaN(x) || Float.isInfinite(x) || Float.isNaN(y) || Float.isInfinite(y)) throw new IllegalArgumentException("Hotspot must be finite");
-        hotspotX = x; inkChanged(); invalidate();
+        if (hotspotX != x) { hotspotX = x; invalidate(); }
     }
 
     @Override int choiceCount() { return 0; }
+    @Override boolean held() { return view.isPressed(); }
     @Override float glowCenterX() { return Float.isNaN(hotspotX) ? getWidth() / 2f : Math.max(0, Math.min(getWidth(), hotspotX)); }
     @Override void interrupted() { hotspotX = Float.NaN; }
     @Override void prepareMargins() {
         marginX = marginY = 0;
-        if (overflow == null || !motion.running() || getWidth() <= 0) return;
+        if (overflow == null || (!motion.running() && !held()) || getWidth() <= 0) return;
         float growth = dp(8) * motion.progress();
         marginX = 1 + (int) Math.ceil(growth);
         marginY = 1 + (int) Math.ceil(growth * getHeight() / getWidth());

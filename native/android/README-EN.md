@@ -79,7 +79,7 @@ base color and native fallback drawing together when effective appearance change
 
 A complete, compilable Activity is provided in
 [ConsumerActivity](../../testing/android-consumer/src/main/java/com/sandrox/fluvetro/consumer/ConsumerActivity.java).
-It has no application navigation, bottom bar or selected state.
+The example uses an ordinary surface. Tapping it updates the native background beneath it.
 
 ## Existing controls and choice containers
 

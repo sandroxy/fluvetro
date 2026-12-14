@@ -20,8 +20,8 @@ calculations. This is not arbitrary-path or large-panel support. Dimensions,
 radius, position, native content, effective appearance and source are inputs;
 there are no per-widget blur, refraction, light or spring overrides.
 
-The full selector composition derives from the native port identified in the
-[source record](../native/android/vendor/backdrop/README.md). Its fixed recipe is:
+The following values define the shared optical recipe and the additional
+layers used by a selector.
 
 | Parameter | Value |
 | --- | --- |
@@ -63,7 +63,9 @@ Source changes and target motion are independent reasons to refresh.
 The caller signals content changes with `invalidate()`; existing pre-draw and
 scroll events check geometry and source dirtiness. `ViewBackdrop` checks window
 identity, attachment, visibility, rectangular ancestor clipping and translation-only ancestry.
-Clipping changes invalidate the recording. Root-relative visible bounds are
+Clipping changes invalidate the recording. A hidden or fully disjoint source
+reports `NOT_READY`; the base color alone cannot qualify as live content.
+Root-relative visible bounds are
 converted to screen coordinates before sampling, including in offset windows.
 It rejects outline clips on the source branch, self-sampling, secure windows,
 software layers and intersecting
@@ -116,8 +118,8 @@ One `GlassSession` owns the total budget and failure domain for related surfaces
 Retain it across page hiding/restoration. Do not create one session per button to
 multiply the total allowance or recreate a failed session to retry automatically.
 Independent logical UI owners may have independent sessions. Other native
-renderers can join through `Participant` and the same `RecordingBudget` during
-migration; they do not obtain another budget or an independent failure latch.
+renderers can join the same resource and failure domain through `Participant`
+and the session's `RecordingBudget`.
 
 | Logical recording limit | Value |
 | --- | --- |
