@@ -62,6 +62,49 @@ public final class MaterialPixelsTest {
         } finally { finish(host); }
     }
 
+    @Test public void clippedParentReplaysOnlyTheMissingShadowAtRest() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            // Changing clipChildren also clips the other surfaces' shadows.
+            main(() -> {
+                host.circle.setVisibility(View.INVISIBLE);
+                host.rectangle.setVisibility(View.INVISIBLE);
+                host.choices.setVisibility(View.INVISIBLE);
+            });
+            frame(host.root);
+            int margin = host.dp(10);
+            int[] reference = pixels(host, host.pill, margin);
+            main(() -> { host.root.setClipChildren(true); host.pill.invalidate(); });
+            frame(host.root);
+            int[] clipped = pixels(host, host.pill, margin);
+            assertChanged(reference, clipped);
+            main(() -> host.pill.material().setOverflow(host.root, host.root));
+            await(() -> host.pill.material().isMaterialReady()); frame(host.root);
+            int[] restored = pixels(host, host.pill, margin);
+            int width = host.pill.getWidth() + 2 * margin;
+            int height = host.pill.getHeight() + 2 * margin;
+            assertEquals(reference.length, restored.length);
+            for (int i = 0; i < reference.length; i++) {
+                int x = i % width, y = i / width;
+                if (x >= margin && x < width - margin && y >= margin && y < height - margin) {
+                    assertEquals("Overflow changed the control", clipped[i], restored[i]);
+                    continue;
+                }
+                if (reference[i] == restored[i]) continue;
+                // Separate clips can round an 8-bit channel of the blurred edge by one level.
+                for (int channel = 0; channel < 32; channel += 8) {
+                    int expected = (reference[i] >>> channel) & 255;
+                    int actual = (restored[i] >>> channel) & 255;
+                    assertTrue("Shadow differs outside the clip", Math.abs(expected - actual) <= 1);
+                }
+            }
+            main(() -> host.pill.material().setOverflow(null, null));
+            await(() -> host.pill.material().isMaterialReady()); frame(host.root);
+            assertArrayEquals("Removing overflow must remove the shadow", clipped, pixels(host, host.pill, margin));
+        } finally { finish(host); }
+    }
+
     @Test public void cachedAndFreshPressCompositionsMatchInLightAndDark() throws Exception {
         MaterialTestActivity host = start();
         try {
@@ -192,10 +235,15 @@ public final class MaterialPixelsTest {
     }
 
     private static int[] pixels(MaterialTestActivity host, View view) throws Exception {
+        return pixels(host, view, 0);
+    }
+
+    private static int[] pixels(MaterialTestActivity host, View view, int margin) throws Exception {
         Bitmap[] image = new Bitmap[1]; CountDownLatch copied = new CountDownLatch(1); int[] result = new int[1];
         main(() -> {
             int[] location = new int[2]; view.getLocationInWindow(location);
             Rect bounds = new Rect(location[0], location[1], location[0] + view.getWidth(), location[1] + view.getHeight());
+            bounds.inset(-margin, -margin);
             image[0] = Bitmap.createBitmap(bounds.width(), bounds.height(), Bitmap.Config.ARGB_8888);
             PixelCopy.request(host.getWindow(), bounds, image[0], status -> { result[0] = status; copied.countDown(); }, new Handler(Looper.getMainLooper()));
         });

@@ -28,6 +28,10 @@ final class MaterialOverflow extends Drawable {
         if (!ancestor) throw new IllegalArgumentException("Overflow owner must be an existing ancestor of the material View");
     }
 
+    boolean clipsChild() {
+        return owner == material.view.getParent() && owner.getClipChildren();
+    }
+
     void update(int marginX, int marginY) {
         View target = material.view;
         if (!target.getLocalVisibleRect(visible) || !viewport.getGlobalVisibleRect(visible)

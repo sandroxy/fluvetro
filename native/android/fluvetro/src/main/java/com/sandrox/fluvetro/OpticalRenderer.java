@@ -43,11 +43,16 @@ final class OpticalRenderer implements GlassMaterial.Renderer {
     }
     @Override public void draw(Canvas canvas, GlassMaterial material) {
         if (material.overflow == null || (!material.motion.running() && !material.held())) {
-            if (material.overflow != null) {
-                material.overflow.clear();
-                if (movingFrame != null && movingFrame.hasDisplayList()) movingFrame.discardDisplayList();
-            }
+            if (movingFrame != null && movingFrame.hasDisplayList()) movingFrame.discardDisplayList();
             drawLayers(canvas, material);
+            if (material.overflow != null) {
+                // A clipping parent discards the part of the resting shadow outside the hit box.
+                // Replay that region from the existing node without recording an idle frame.
+                if (material.overflow.clipsChild()) {
+                    material.overflow.update(base.outer.getRight() - material.getWidth(),
+                        base.outer.getBottom() - material.getHeight());
+                } else material.overflow.clear();
+            }
             return;
         }
         // Replay one display list in two disjoint clips. No extra backdrop, bitmap
@@ -65,6 +70,7 @@ final class OpticalRenderer implements GlassMaterial.Renderer {
     }
     @Override public void drawOverflow(Canvas canvas) {
         if (movingFrame != null && movingFrame.hasDisplayList()) canvas.drawRenderNode(movingFrame);
+        else if (base != null && base.outer.hasDisplayList()) canvas.drawRenderNode(base.outer);
     }
     private void drawLayers(Canvas canvas, GlassMaterial material) {
         float width = material.getWidth(), height = material.getHeight(), density = material.density;

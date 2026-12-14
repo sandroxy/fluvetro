@@ -124,7 +124,9 @@ uses `setMaterialVisible(false)` and restores it to `true` when uncovered. Call
 `close()` when a binding is no longer used; temporary detachment is not final
 closure. Optional overflow can be replayed into an explicit ancestor's overlay
 with `setOverflow(ancestor, viewport)`, clipped to the viewport's visible area.
-It does not create another backdrop cache or modify touch bounds.
+When the selected ancestor is the immediate parent and clips its children,
+the overlay also restores the part of the resting shadow outside the view.
+It reuses existing recordings and leaves touch bounds unchanged.
 
 The binding enables custom drawing even for a ViewGroup with no native background
 and restores its original `willNotDraw` value on close. Suspension clears native
