@@ -152,8 +152,9 @@ resources.
 
 ## Platform scope
 
-There is no iOS implementation or framework adapter. Future RN, Uni and Flutter
-Android integration must separately verify native embedding, live background
-availability and composition cost; a native View alone does not establish all
-three capabilities. Source and device verification are described in
-[development](../DEVELOPMENT.md).
+The [React Native and Uni adapters](frameworks-EN.md) use the same Android
+bindings through an optional controls library. Verify native embedding, live
+background availability and composition cost separately for each page renderer.
+Only the Android native bindings take custom content callbacks. The adapters
+accept labels, local drawable names and explicit native background subtrees.
+See [development](../DEVELOPMENT.md) for source and device checks.

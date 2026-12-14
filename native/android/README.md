@@ -5,6 +5,9 @@
 Fluvetro 使用原生 View，不依赖 Compose 或跨框架运行时。最低 API 23；增强绘制需要
 API 33 及以上。所有接口、订阅和绘制在主线程调用。
 
+直接绑定原生控件只需 `fluvetro`。React Native 和 Uni 通过可选的
+`fluvetro-controls` 共用原生控件，安装与配置见[框架接入](../../doc/frameworks.md)。
+
 ## 本地依赖
 
 目前没有公开发布版本。安装 JDK 17 与 Android SDK 36，配置 `ANDROID_HOME` 或本目录

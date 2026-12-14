@@ -1,0 +1,186 @@
+package com.sandrox.fluvetro.controls;
+
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Rect;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.MotionEvent;
+import android.view.PixelCopy;
+import android.view.View;
+import android.widget.LinearLayout;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.filters.SdkSuppress;
+import androidx.test.platform.app.InstrumentationRegistry;
+import com.sandrox.fluvetro.GlassSession;
+import com.sandrox.fluvetro.MaterialStatus;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import static com.sandrox.fluvetro.controls.ControlsActivity.*;
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+@SdkSuppress(minSdkVersion = 33)
+public final class ControlIntegrationTest {
+    private ControlsActivity host;
+    @Before public void start() throws Exception {
+        Intent intent = new Intent(InstrumentationRegistry.getInstrumentation().getContext(), ControlsActivity.class);
+        host = (ControlsActivity) InstrumentationRegistry.getInstrumentation().startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        ready();
+    }
+    @After public void finish() { if (host != null) main(host::finish); }
+    private void ready() throws Exception {
+        await(() -> host.surface.status() == MaterialStatus.RENDERED && host.choices.status() == MaterialStatus.RENDERED);
+    }
+
+    @Test public void nativeAndAdaptedSurfacePixelsMatchAndReactToChildInvalidation() throws Exception {
+        for (boolean dark : new boolean[] {false, true}) {
+            main(() -> {
+                host.reference.setVisibility(View.GONE);
+                host.surface.configure("{" + APPEARANCE.replace("false", Boolean.toString(dark)) + "}");
+                host.surface.setVisibility(View.VISIBLE);
+            });
+            ready(); int[] adapted = pixels(host.surface);
+            main(() -> {
+                host.surface.setVisibility(View.GONE);
+                host.reference.material().setAppearance(new com.sandrox.fluvetro.GlassAppearance(dark, 0xFF102040, 0xFF005BCD));
+                host.reference.setVisibility(View.VISIBLE);
+            });
+            await(() -> host.reference.material().isMaterialReady());
+            assertArrayEquals(adapted, pixels(host.reference));
+        }
+        main(() -> { host.reference.setVisibility(View.GONE); host.surface.setVisibility(View.VISIBLE); });
+        ready(); int[] before = pixels(host.surface);
+        main(() -> host.band.setBackgroundColor(0xFF35B965));
+        assertFalse("An invalidated native descendant must update the optical recording", Arrays.equals(before, pixels(host.surface)));
+    }
+
+    @Test public void missingDuplicateReplacedAndReattachedSourcesHaveDistinctOutcomes() throws Exception {
+        GlassSource[] second = new GlassSource[1];
+        main(() -> second[0] = new GlassSource(host.background, "scene"));
+        await(() -> host.surface.status() == MaterialStatus.UNSUPPORTED && host.choices.status() == MaterialStatus.UNSUPPORTED);
+        main(() -> { host.background.removeView(host.marker); second[0].close(); });
+        await(() -> host.surface.status() == MaterialStatus.NOT_READY);
+        main(() -> host.background.addView(host.marker)); ready();
+        main(() -> host.surface.setPresented(false));
+        await(() -> host.surface.status() == MaterialStatus.DISABLED && host.choices.status() == MaterialStatus.RENDERED);
+        main(() -> host.surface.setPresented(true)); ready();
+        main(() -> {
+            GlassSession shared = WindowBindings.forView(host.root).session;
+            assertTrue(shared.budget().pixels() > 0);
+            shared.fail(GlassSession.Failure.RENDERING);
+            assertEquals(MaterialStatus.FAILED, host.surface.status());
+            assertEquals(MaterialStatus.FAILED, host.choices.status());
+            assertEquals(0, shared.budget().pixels());
+            host.root.removeView(host.surface); host.surface.close();
+            host.surface = host.add(ACTION, 160, 54, 80);
+            assertEquals(MaterialStatus.FAILED, host.surface.status());
+        });
+    }
+
+    @Test public void nativeInputCommitsOnceAndInvalidConfigurationIsAtomic() throws Exception {
+        main(() -> {
+            host.surface.performClick();
+            assertTrue(host.events.contains("press:-1:RENDERED"));
+            host.surface.configure("{" + APPEARANCE + ",\"blur\":10}");
+            assertTrue(host.events.contains("error:-1:INVALID_CONFIGURATION"));
+            assertEquals("Action", host.surface.getContentDescription());
+            host.choices.configure("{" + APPEARANCE + ",\"items\":[\"One\"],\"selected\":0}");
+            assertTrue(host.events.contains("error:0:INVALID_CONFIGURATION")); assertEquals(3, host.choices.getChildCount());
+            touch(MotionEvent.ACTION_DOWN, 0); touch(MotionEvent.ACTION_MOVE, 2);
+            assertTrue(host.choices.getChildAt(0).isSelected()); touch(MotionEvent.ACTION_CANCEL, 2);
+            assertTrue(host.choices.getChildAt(0).isSelected());
+        });
+        frame();
+        main(() -> {
+            touch(MotionEvent.ACTION_DOWN, 0); touch(MotionEvent.ACTION_MOVE, 1); touch(MotionEvent.ACTION_UP, 2);
+            assertTrue(host.choices.getChildAt(2).isSelected());
+            assertEquals(1, Collections.frequency(host.events, "change:2:RENDERED"));
+            host.choices.configure(SELECTOR);
+            assertTrue(host.choices.getChildAt(0).isSelected());
+            host.choices.configure(SELECTOR.replace("\"Two\"", "{\"text\":\"Two\",\"enabled\":false}"));
+            host.choices.getChildAt(1).performClick();
+            assertTrue(host.choices.getChildAt(0).isSelected());
+        });
+    }
+
+    @Test public void hiddenControlsCancelPendingInputAndRecoverAfterRemount() throws Exception {
+        main(() -> {
+            touch(MotionEvent.ACTION_DOWN, 0); touch(MotionEvent.ACTION_MOVE, 2);
+            host.choices.setPresented(false);
+            assertFalse(host.choices.getChildAt(2).isEnabled());
+            host.choices.getChildAt(2).performClick();
+            host.choices.setPresented(true);
+            touch(MotionEvent.ACTION_UP, 2);
+            assertTrue(host.choices.getChildAt(0).isSelected());
+            host.surface.configure(ACTION.replace("false", "false, \"active\":false"));
+            assertFalse(host.surface.isEnabled());
+            host.surface.performClick();
+            host.surface.clear();
+            assertFalse(host.surface.isClickable());
+            assertEquals(0, host.surface.getChildCount());
+            host.surface.configure(ACTION);
+            host.marker.setSourceName("invalid name");
+        });
+        await(() -> host.surface.status() == MaterialStatus.NOT_READY);
+        main(() -> host.marker.setSourceName("scene")); ready();
+        main(() -> {
+            assertFalse(host.events.contains("press:-1:DISABLED"));
+            assertTrue(host.choices.getChildAt(2).isEnabled());
+            assertTrue(host.choices.getChildAt(0).isSelected());
+        });
+    }
+
+    @Test public void reflowPreservesFullLabelsAndReturnsToEnhancedHorizontalLayout() throws Exception {
+        main(() -> host.choices.configure(SELECTOR.replace("Two", "A much longer label for accessibility")));
+        await(() -> host.choices.getOrientation() == LinearLayout.VERTICAL && host.choices.status() == MaterialStatus.UNSUPPORTED && host.height > 56);
+        main(() -> {
+            assertEquals("A much longer label for accessibility", ((android.widget.Button) host.choices.getChildAt(1)).getText().toString());
+            host.choices.getChildAt(1).performClick();
+            assertTrue(host.choices.getChildAt(1).isSelected());
+            host.choices.configure(SELECTOR);
+        });
+        ready();
+    }
+
+    private void touch(int action, int index) {
+        View child = host.choices.getChildAt(index); long now = SystemClock.uptimeMillis();
+        MotionEvent event = MotionEvent.obtain(now, now, action, child.getLeft() + child.getWidth() / 2f, host.choices.getHeight() / 2f, 0);
+        try { host.choices.dispatchTouchEvent(event); } finally { event.recycle(); }
+    }
+    private static void main(Runnable action) { InstrumentationRegistry.getInstrumentation().runOnMainSync(action); }
+    private void await(BooleanSupplier condition) throws Exception {
+        long deadline = SystemClock.uptimeMillis() + 5000; boolean[] ready = new boolean[1];
+        do { main(() -> ready[0] = condition.getAsBoolean()); if (ready[0]) return; Thread.sleep(20); } while (SystemClock.uptimeMillis() < deadline);
+        main(() -> fail("Expected window state, saw " + host.surface.status() + ", " + host.choices.status() + ", events=" + host.events));
+    }
+    private void frame() throws Exception {
+        CountDownLatch committed = new CountDownLatch(1);
+        main(() -> { host.root.getViewTreeObserver().registerFrameCommitCallback(committed::countDown); host.root.invalidate(); });
+        assertTrue(committed.await(5, TimeUnit.SECONDS));
+    }
+    private int[] pixels(View view) throws Exception {
+        frame();
+        Bitmap[] image = new Bitmap[1]; CountDownLatch copied = new CountDownLatch(1); int[] result = {-1};
+        main(() -> {
+            int[] position = new int[2]; view.getLocationInWindow(position);
+            Rect bounds = new Rect(position[0], position[1], position[0] + view.getWidth(), position[1] + view.getHeight());
+            image[0] = Bitmap.createBitmap(bounds.width(), bounds.height(), Bitmap.Config.ARGB_8888);
+            PixelCopy.request(host.getWindow(), bounds, image[0], code -> { result[0] = code; copied.countDown(); }, new Handler(Looper.getMainLooper()));
+        });
+        assertTrue(copied.await(5, TimeUnit.SECONDS));
+        try {
+            assertEquals(PixelCopy.SUCCESS, result[0]);
+            int w = image[0].getWidth(), h = image[0].getHeight();
+            int[] values = new int[w * h]; image[0].getPixels(values, 0, w, 0, 0, w, h); return values;
+        } finally { image[0].recycle(); }
+    }
+}

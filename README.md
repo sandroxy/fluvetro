@@ -18,9 +18,10 @@ Fluvetro 是面向 Android 的原生液态玻璃材质与交互库，视觉与�
 当前 `ViewBackdrop` 支持同一窗口内的普通 View 内容；其具体排除条件、几何与资源边界见
 [材质契约](doc/materials.md)。它不自动取得 WebView 或独立合成表面的背景。
 
-本仓只实现 Android；尚无 RN、Uni 或 Flutter 适配器，也没有 iOS 实现。
-代码与本地制品可以用于接入验证，真实项目的画面、手感与性能需要在对应场景单独验收。
-当前没有公开发布制品。
+Android 接入方式包括原生 View、React Native、经典 uni-app 的 legacy 与 UTS 原生组件，
+以及 uni-app x 的 `native-view`。经典组件用于 `app-nvue` 页面。普通 `app-vue` 页面的
+WebView 内容无法用当前取景方式实时折射。暂无 iOS 实现或 Flutter 适配器。
+当前制品仅供本地构建。请在目标应用中单独验收画面、手感和性能。
 
 ## 接入
 
@@ -28,7 +29,8 @@ Fluvetro 是面向 Android 的原生液态玻璃材质与交互库，视觉与�
 普通表面可直接使用 `GlassLayout`；已有控件可使用 `GlassSurface`，选择容器可使用 `GlassSelection`。
 相关表面复用一个 `GlassSession`，页面暂时隐藏时保留该会话，最终销毁时关闭。
 
-- [Android 接入](native/android/README.md)：本地依赖、完整示例、生命周期与原生回退。
+- [Android 接入](native/android/README.md)介绍本地依赖、原生绑定、生命周期与回退。
+- [框架接入](doc/frameworks.md)介绍 RN、Uni 三种模式的安装、背景、配置与事件。
 - [材质契约](doc/materials.md)：默认规则、背景能力、操作语义、资源与失败范围。
 - [开发与检查](DEVELOPMENT.md)：工程入口及不同验证方式的边界。
 - [第三方来源与许可](THIRD_PARTY_NOTICES.md)。

@@ -1,0 +1,19 @@
+plugins { id "com.android.library" }
+
+android {
+    namespace = "com.sandrox.fluvetro.uni"
+    compileSdk = 36
+    defaultConfig {
+        minSdk = 23
+        consumerProguardFiles "consumer-rules.pro"
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
+}
+
+def runtime = new File(providers.gradleProperty("classicSdk").get(), "SDK/libs/uniapp-v8-release.aar")
+if (!runtime.isFile()) throw new GradleException("classicSdk must point to the classic Android SDK containing SDK/libs/uniapp-v8-release.aar")
+dependencies {
+    implementation project(":fluvetro-controls")
+    compileOnly files(runtime)
+    compileOnly "androidx.annotation:annotation:1.9.1"
+}

@@ -6,6 +6,10 @@ Fluvetro uses native Views without Compose or a framework runtime. The minimum
 API is 23; enhancement requires API 33+. Call APIs, subscriptions and drawing on
 the main thread.
 
+Native bindings need only `fluvetro`. React Native and Uni share the optional
+`fluvetro-controls` library. See [framework integration](../../doc/frameworks-EN.md)
+for installation and configuration.
+
 ## Local dependency
 
 No version is publicly released. Install JDK 17 and Android SDK 36, configure

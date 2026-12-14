@@ -1,0 +1,45 @@
+import groovy.json.JsonOutput
+
+// Prepare exactly one installable directory per runtime. SDK libraries are compile-only.
+def pluginId = "Sandrox-Fluvetro"
+def versionName = providers.gradleProperty("fluvetroVersion").get()
+def uni = rootProject.file("../../uni")
+
+["legacy", "uts", "x"].each { mode ->
+    def legacy = mode == "legacy"
+    if (legacy && !findProject(":fluvetro-legacy")) return
+    def components = ["fluvetro", "fluvetro-controls"]
+    def metadata = [id: pluginId, name: pluginId, displayName: "Fluvetro", version: versionName,
+        description: "Native Android liquid glass surfaces and selection"]
+    if (legacy) {
+        components.add("fluvetro-legacy")
+        metadata._dp_type = "nativeplugin"
+        metadata._dp_nativeplugin = [android: [integrateType: "aar", minSdkVersion: 23, plugins: [
+            [type: "component", name: "fluvetro-view", "class": "com.sandrox.fluvetro.uni.ControlComponent"],
+            [type: "component", name: "fluvetro-source", "class": "com.sandrox.fluvetro.uni.SourceComponent"]
+        ]]]
+    } else {
+        metadata.dcloudext = [type: "uts"]
+        metadata.uni_modules = [dependencies: []]
+    }
+    def output = layout.buildDirectory.dir("uni/$mode/$pluginId")
+    tasks.register("prepareUni${mode.capitalize()}", Sync) {
+        group = "distribution"
+        description = "Prepare the $mode Android plugin for local consumption."
+        into(output)
+        inputs.property("metadata", JsonOutput.toJson(metadata))
+        from(rootProject.file("../..")) { include "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md" }
+        if (!legacy) from(new File(uni, "$mode/utssdk")) { into "utssdk" }
+        components.each { artifact ->
+            dependsOn(":${artifact}:bundleReleaseAar")
+            from(project(":${artifact}").layout.buildDirectory.file("outputs/aar/${artifact}-release.aar")) {
+                into legacy ? "android" : "utssdk/app-android/libs"
+            }
+        }
+        doLast {
+            def dir = output.get().asFile
+            new File(dir, "package.json").setText(JsonOutput.prettyPrint(JsonOutput.toJson(metadata)) + "\n", "UTF-8")
+            if (!legacy) new File(dir, "utssdk/app-android/config.json").setText('{"minSdkVersion":23}\n', "UTF-8")
+        }
+    }
+}

@@ -1,0 +1,23 @@
+apply plugin: "com.android.library"
+apply plugin: "com.facebook.react"
+
+android {
+    namespace "com.sandrox.fluvetro.reactnative"
+    compileSdk rootProject.ext.has("compileSdkVersion") ? rootProject.ext.compileSdkVersion : 36
+    defaultConfig { minSdk 24 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+react {
+    libraryName = "FluvetroSpec"
+    codegenJavaPackageName = "com.sandrox.fluvetro.reactnative"
+}
+
+def metadata = new groovy.json.JsonSlurper().parse(file("../package.json"))
+dependencies {
+    implementation "com.facebook.react:react-android"
+    implementation "io.github.sandroxy:fluvetro-controls:${metadata.version}"
+}

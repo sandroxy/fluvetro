@@ -17,7 +17,8 @@ From the repository root:
 
 ```sh
 native/android/gradlew -p native/android :fluvetro:testDebugUnitTest :fluvetro:lintDebug :fluvetro:assembleRelease
-native/android/gradlew -p native/android :fluvetro:assembleDebugAndroidTest
+native/android/gradlew -p native/android :fluvetro:assembleDebugAndroidTest \
+  :fluvetro-controls:assembleDebugAndroidTest :fluvetro-controls:lintDebug
 ```
 
 Unit tests cover shader fingerprints, analytic motion, cancellation, ordinary
@@ -30,7 +31,8 @@ Reuse an existing Android emulator or a designated test device; set an explicit
 serial so tests cannot install on another connected device:
 
 ```sh
-ANDROID_SERIAL=DEVICE_ID native/android/gradlew -p native/android :fluvetro:connectedDebugAndroidTest \
+ANDROID_SERIAL=DEVICE_ID native/android/gradlew -p native/android \
+  :fluvetro:connectedDebugAndroidTest :fluvetro-controls:connectedDebugAndroidTest \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
   -Pandroid.experimental.testOptions.uninstallIncompatibleApks=false
 ```
@@ -73,6 +75,25 @@ Do not replace this binary check with an included source project.
 These commands do not install the consumer, publish a release or establish
 production readiness. Public distribution requires an explicit release workflow,
 source/artifact identity, consumer acceptance and separate authorization.
+
+## Framework consumers
+
+The optional controls AAR depends on the core. Framework runtimes belong in
+the consumer. The controls tests compare native and adapted window pixels,
+exercise source registration and failure ownership, and check native input,
+inactive pages, invalid configuration and text reflow.
+
+Use the [integration commands](doc/frameworks-EN.md) to prepare local packages.
+The Android version in `gradle.properties` and the npm package version must agree.
+Consume the packed npm archive with the local Maven repository in a separate
+app. Check TypeScript, Codegen, autolinking, Android compilation and minified
+startup. Exercise each supported RN architecture separately.
+
+Build the classic `app-nvue` example once per mode with one plugin installed at
+a time. For UTS and uni-app x, inspect the generated registrations and compile
+the emitted Kotlin against the matching SDK and packaged AARs. Verify the
+actual component events in the page. A native test host can isolate View
+behavior but cannot prove page layout, element ownership or JS delivery.
 
 ## Optical and experience comparisons
 

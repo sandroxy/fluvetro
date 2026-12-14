@@ -4,4 +4,8 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "FluvetroAndroid"
-include(":fluvetro")
+include(":fluvetro", ":fluvetro-controls")
+if (providers.gradleProperty("classicSdk").isPresent()) {
+    include(":fluvetro-legacy")
+    project(":fluvetro-legacy").projectDir = file("../../uni/legacy/android")
+}

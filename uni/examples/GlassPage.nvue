@@ -1,0 +1,44 @@
+<template>
+  <view class="page">
+    <view class="scene">
+      <view class="stripe" :style="{backgroundColor: accent}"></view>
+      <fluvetro-source source="scene" class="marker" />
+    </view>
+    <fluvetro-view class="action" :configuration="action" @glassevent="handle" />
+    <fluvetro-view class="choices" :configuration="choices" @glassevent="handle" />
+  </view>
+</template>
+<script>
+const input = {
+  source: 'scene', baseColor: '#FFFFFF', dark: false,
+  color: '#102040', selectedColor: '#005BCD', fallbackColor: '#DDDDDD'
+}
+export default {
+  data() { return { index: 0, active: true, accent: '#D05F69' } },
+  computed: {
+    action() { return JSON.stringify({...input, label: 'Action', active: this.active}) },
+    choices() {
+      return JSON.stringify({...input, items: ['One', 'Two', 'Three'], selected: this.index, active: this.active})
+    }
+  },
+  onShow() { this.active = true },
+  onHide() { this.active = false },
+  methods: {
+    handle(event) {
+      const detail = event.detail
+      if (detail.kind === 'press') this.accent = this.accent === '#35B965' ? '#D05F69' : '#35B965'
+      if (detail.kind === 'change') this.index = detail.index
+      if (detail.kind === 'status') console.log(detail.status)
+      if (detail.kind === 'error') console.error(detail.message)
+    }
+  }
+}
+</script>
+<style>
+.page { flex: 1; }
+.scene { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background-color: #83A9D3; }
+.stripe { width: 140rpx; height: 900rpx; margin-left: 120rpx; }
+.marker { position: absolute; top: 0; left: 0; width: 2rpx; height: 2rpx; }
+.action { width: 320rpx; height: 108rpx; margin-left: 56rpx; margin-top: 160rpx; }
+.choices { width: 600rpx; height: 112rpx; margin-left: 56rpx; margin-top: 112rpx; }
+</style>

@@ -1,0 +1,55 @@
+<template>
+  <view class="page">
+    <view id="scene" class="scene">
+      <view class="stripe" :style="{ backgroundColor: accent }" />
+    </view>
+    <native-view class="choices" @init="init" @glassevent="handle" />
+  </view>
+</template>
+<script setup lang="uts">
+import { FluvetroSource, FluvetroView } from '@/uni_modules/Sandrox-Fluvetro'
+
+const accent = ref('#D05F69')
+let source: FluvetroSource | null = null
+let glass: FluvetroView | null = null
+let index = 0
+function options(): string {
+  const props: UTSJSONObject = {
+    source: 'scene', baseColor: '#FFFFFF', dark: false, color: '#102040',
+    selectedColor: '#005BCD', fallbackColor: '#DDDDDD',
+    items: ['One', 'Two', 'Three'], selected: index
+  }
+  return JSON.stringify(props)!
+}
+function init(event: UniNativeViewInitEvent) {
+  glass?.destroy()
+  glass = new FluvetroView(event.detail.element, options())
+}
+function handle(event: UniNativeViewEvent) {
+  const detail = event.detail
+  if (detail.getString('kind') == 'change') {
+    index = detail.getNumber('index')!
+    accent.value = accent.value == '#35B965' ? '#D05F69' : '#35B965'
+    glass?.configure(options())
+  }
+  if (detail.getString('kind') == 'status') console.log(detail.getString('status'))
+  if (detail.getString('kind') == 'error') console.error(detail.getString('message'))
+}
+onReady(() => {
+  const scene = uni.getElementById('scene')
+  if (scene == null) throw new Error('Missing scene element')
+  source = new FluvetroSource(scene, 'scene')
+})
+onShow(() => glass?.setPresented(true))
+onHide(() => glass?.setPresented(false))
+onUnload(() => {
+  glass?.destroy()
+  source?.destroy()
+})
+</script>
+<style>
+.page { flex: 1; }
+.scene { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background-color: #83A9D3; }
+.stripe { width: 70px; height: 450px; margin-left: 60px; }
+.choices { width: 300px; height: 56px; margin-left: 28px; margin-top: 190px; }
+</style>

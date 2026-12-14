@@ -1,0 +1,54 @@
+import View from 'android.view.View'
+import GlassSource from 'com.sandrox.fluvetro.controls.GlassSource'
+import GlassControl from 'com.sandrox.fluvetro.controls.GlassControl'
+
+/** Register a materialized Android subtree after the owner has mounted it. */
+export class FluvetroSource {
+  private registration: GlassSource | null = null
+
+  constructor(element: UniElement, name: string) {
+    const source = element.getAndroidView<View>()
+    if (source == null) throw new Error('The backdrop element has no Android View')
+    this.registration = new GlassSource(source, name)
+  }
+
+  refresh() { this.registration?.invalidate() }
+  destroy() {
+    if (this.registration == null) return
+    this.registration?.close()
+    this.registration = null
+    UTSAndroid.destroyInstance(this)
+  }
+}
+
+/** Create once per native-view init. Events are delivered on that element. */
+export class FluvetroView {
+  private control: GlassControl | null = null
+
+  constructor(element: UniNativeViewElement, configuration: string) {
+    const activity = element.getAndroidActivity()
+    if (activity == null) throw new Error('The native view has no active Android Activity')
+    const view = new GlassControl(activity)
+    this.control = view
+    view.setListener((kind: string, index: Int, status: string, message: string, height: Int) => {
+      const detail: UTSJSONObject = { kind: kind, index: index, status: status, message: message, height: height }
+      element.dispatchEvent(new UniNativeViewEvent('glassevent', detail))
+    })
+    element.bindAndroidView(view)
+    this.configure(configuration)
+  }
+
+  configure(configuration: string) {
+    if (configuration.length == 0) this.control?.clear()
+    else this.control?.configure(configuration)
+  }
+
+  setPresented(visible: boolean) { this.control?.setPresented(visible) }
+
+  destroy() {
+    if (this.control == null) return
+    this.control?.close()
+    this.control = null
+    UTSAndroid.destroyInstance(this)
+  }
+}

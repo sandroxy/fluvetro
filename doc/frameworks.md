@@ -1,0 +1,110 @@
+# 在 Android 框架页面使用 Fluvetro
+
+[English](frameworks-EN.md)
+
+React Native 和 Uni 共用 `fluvetro-controls`。它使用原生 `GlassSurface` 和 `GlassSelection`，
+在 Android 上处理取景、折射、按压、拖动和弹簧。页面传入配置并接收离散事件。
+安装 JDK 17 和 Android SDK 36 后，在仓库根目录执行对应命令。制品供本地使用。
+
+## React Native
+
+使用 React Native 0.81 的 Android 工程和 React Native Gradle 插件。
+Fabric 与 Paper 共用组件注册和 Codegen 定义。
+
+```sh
+native/android/gradlew -p native/android prepareReactNative
+npm pack ./native/android/build/react-native --ignore-scripts --pack-destination native/android/build
+```
+
+在应用中用包管理器安装生成的 `sandrox-fluvetro-*.tgz`。按 [Android 指南](../native/android/README.md#本地依赖)
+把 `native/android/build/repository` 加入宿主依赖仓库。启用自动链接，重新构建 Android 应用。
+npm 包包含 TypeScript、Codegen 声明和 Android 适配源码，Gradle 按包版本解析两个 AAR。
+只更新 JS 包不能更换已安装的原生代码。
+
+[React Native 示例](../react-native/example/GlassExample.tsx)把背景子树放进
+`GlassBackdrop`，把 `GlassView` 放在它的兄弟位置。用 `options` 传对象，`onGlassEvent`
+接收下表中的事件。示例演示了选择回写和随文字增高。
+切换到不可见但仍挂载的页面时设置 `active: false`，返回时恢复。
+
+## 经典 uni-app 与 uni-app x
+
+根据项目选择一个命令。每个安装包均已包含两个 Android 库。同一应用只装一个模式，
+升级时替换完整目录，并重新构建包含原生组件的基座或应用。
+
+```sh
+native/android/gradlew -p native/android prepareUniLegacy -PclassicSdk=/path/to/classic/android
+native/android/gradlew -p native/android prepareUniUts
+native/android/gradlew -p native/android prepareUniX
+```
+
+输出目录为 `native/android/build/uni/<模式>/Sandrox-Fluvetro`。示例使用 HBuilderX 5.26、
+Vue 3 和对应 Android SDK。可将页面复制到宿主的 `pages`，在 `pages.json` 注册不带后缀的路径。
+
+| 模式 | 安装与页面入口 |
+| --- | --- |
+| `legacy` | `classicSdk` 指向包含 `SDK/libs/uniapp-v8-release.aar` 的目录。将插件目录放到 `nativeplugins/`，在清单中选择本地原生插件，使用 [nvue 页面](../uni/examples/GlassPage.nvue)。 |
+| `uts` | 将插件目录放到 `uni_modules/`。使用同一份 [nvue 页面](../uni/examples/GlassPage.nvue)，由 UTS 兼容模式注册两个组件。 |
+| `x` | 将插件目录放到 `uni_modules/`。参考 [uvue 页面](../uni/examples/GlassPage.uvue)在 `native-view` 上绑定原生控件。 |
+
+经典两种方式都将 `fluvetro-source` 作为单独背景容器的直接子项，确保该容器保留原生 View。
+`fluvetro-view` 的 `configuration` 接收完整 JSON 字符串，`@glassevent` 从 `event.detail` 取值。
+普通 `app-vue` 页面无法用这条路径读取 WebView 的实时像素。
+
+uni-app x 在 [native-view 的 init](https://doc.dcloud.net.cn/uni-app-x/component/native-view.html)
+中创建 `FluvetroView(event.detail.element, json)`，之后调用 `configure(json)`。
+在 `onReady` 拿到独立背景元素后创建 `FluvetroSource(element, name)`。
+[元素必须已生成原生 View](https://doc.dcloud.net.cn/uni-app-x/api/dom/unielement.html)。
+如果没有原生 View，构造会报错。隐藏时调用 `setPresented(false)`，恢复时传 `true`。
+替换或卸载前分别调用两个对象的 `destroy()` 并丢弃引用。
+示例面向 Android Vapor。其他页面渲染器需要单独检查。
+
+## 背景与布局
+
+背景与控件必须在同一 Activity 窗口可见且相交。一个源可服务多个控件，源名称在窗口内唯一。
+背景不能包含玻璃。源缺失或不相交时返回 `NOT_READY`，源重名、递归、受保护窗口或
+不支持的内容会回退。当前取景排除 WebView、SurfaceView、TextureView 等来源。
+完整限制见[材质契约](materials.md#background-ownership)。
+
+普通 View 的重绘、滚动和相对位置变化在原生帧上处理。如果自绘背景更新后没有使 View 失效，
+可在实际变化时递增 RN 背景或经典来源的 `revision`，或调用 x 的 `source.refresh()`。
+不要逐帧从 JS 传位置或图片。
+
+给控件明确的宽高。父容器为放大和阴影留出空间，保留正确的滚动裁剪。布局边缘取整、
+裁剪和实际背景像素都会影响对照结果。控件负责绘制内容与背景，避免在控件上叠加框架背景、
+边框、缩放、额外点击层或手势动画。需要自定义绘制任意内容时使用原生绑定。
+
+## 配置
+
+每次传完整配置。布尔值使用 JSON 布尔类型，颜色使用 `#RRGGBB` 或 `#AARRGGBB`。
+未知选项和无效更新会触发 `error`，保留上一份有效配置。Uni 传空字符串可撤下控件内容。
+
+| 字段 | 含义 |
+| --- | --- |
+| `source` | 必填，长度 1 至 128，仅英文字母、数字、点、下划线和短横线。 |
+| `dark`、`baseColor`、`fallbackColor` | 必填，分别为当前有效外观是否为深色、透明背景后的底色、普通绘制的回退色。 |
+| `color`、`selectedColor` | 必填，分别为普通内容和选中内容的颜色。 |
+| `radius`、`textSize` | 圆角 0 至 4096 dp，默认取短边一半。字号 1 至 256 sp，默认 14。 |
+| `enabled`、`active` | 默认均为 true。分别表示允许操作和页面处于活动状态。关闭任一项都会停用增强与输入。页面显隐由宿主控制。 |
+| `label`、`clickable` | 省略标签得到空表面。有标签时默认可点击，传 false 仅显示内容。 |
+| `items`、`selected` | 2 至 32 项和从 0 开始的有效选中下标。与 `label`、`clickable` 互斥。 |
+| `allowVerticalScroll` | 仅用于选择器，默认 false。放入纵向滚动父容器时设为 true。 |
+
+标签可以是非空字符串或 `{"text":"Open","enabled":true,"icon":"ic_open"}`。文字最多
+1024 个 UTF-16 单元。可选图标使用应用自有、具有固有尺寸的 Android drawable 名称。
+开启资源压缩时用 `tools:keep` 保留动态引用的资源。整份配置最多 32768 个 UTF-16 单元。
+
+## 事件与回退
+
+事件包含 `kind`、`index`、`status`、`message` 和 `height`。普通表面下标为 -1。
+
+- `press` 来自原生按钮的点击。选择器在提交到不同项时发送一次 `change`。
+  原生先更新，页面应将 `index` 写回下一份配置。预览和取消不会提交。
+- `layout` 通过 `height` 报告最小内容高度，单位为 dp。宿主应换算为页面布局单位并给足高度。
+  等宽槽位容纳不下时，选择器改用纵向原生布局并报告 `UNSUPPORTED`。示例中的固定尺寸仅适合示例文字。
+- `error` 用 `INVALID_CONFIGURATION` 和 `message` 说明配置问题。
+- `status` 通知绘制状态变化。只有 `RENDERED` 代表画出了增强效果。其他结果包括
+  `NOT_READY`、`DISABLED`、`UNSUPPORTED`、`BUDGET_EXCEEDED`、`POLICY_RESTRICTED` 和 `FAILED`。
+
+增强绘制要求 API 33 及以上和硬件加速。不可用时保留原生内容和可用的点击操作。
+同一窗口根下的框架控件共享预算和失败锁。临时策略解除后可恢复，
+失败锁不会因重挂控件而清除。不要循环重建控件重试。

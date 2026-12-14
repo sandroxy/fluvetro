@@ -28,10 +28,11 @@ ordinary View content in one window; its exclusions, geometry and resource
 boundaries are defined in the [material contract](doc/materials.md). It does not
 automatically obtain WebView or independently composed surface backgrounds.
 
-This repository implements Android only. RN, Uni and Flutter adapters are not
-implemented, and there is no iOS implementation. Source and local artifacts can
-be used for integration checks; visuals, interaction and performance require
-separate acceptance in the actual application. No artifacts are publicly released.
+Android integrations include native Views, React Native, classic uni-app
+components (legacy and UTS for `app-nvue`), and uni-app x `native-view`.
+The current source cannot refract a regular `app-vue` page's WebView content.
+There is no iOS implementation or Flutter adapter. Artifacts are available only
+through local builds. Verify appearance, interaction and performance in the target app.
 
 ## Integration
 
@@ -41,8 +42,10 @@ surface, `GlassSurface` for an existing control, or `GlassSelection` for a choic
 container. Related surfaces reuse one `GlassSession`; retain it while pages are
 temporarily hidden and close it when the logical owner is destroyed.
 
-- [Android integration](native/android/README-EN.md): local dependencies, a complete
-  example, lifecycle forwarding and native fallback.
+- [Android integration](native/android/README-EN.md) covers local dependencies,
+  native bindings, lifecycle forwarding and fallback.
+- [Framework integration](doc/frameworks-EN.md) covers installation, sources,
+  configuration and events for React Native and all three Uni integrations.
 - [Material contract](doc/materials.md): defaults, background capabilities,
   interaction semantics, resources and failure ownership.
 - [Development and checks](DEVELOPMENT.md): build entry points and verification scope.

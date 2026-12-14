@@ -1,1 +1,21 @@
 plugins { id "com.android.library" version "8.12.3" apply false }
+
+apply from: "../../uni/packaging.gradle"
+
+tasks.register("prepareReactNative", Sync) {
+    group = "distribution"
+    description = "Prepare the local npm package and its Android Maven dependencies."
+    dependsOn(":fluvetro:publishReleasePublicationToLocalArtifactsRepository",
+        ":fluvetro-controls:publishReleasePublicationToLocalArtifactsRepository")
+    def source = rootProject.file("../../react-native")
+    def metadata = new groovy.json.JsonSlurper().parse(new File(source, "package.json"))
+    if (metadata.version != providers.gradleProperty("fluvetroVersion").get()) {
+        throw new GradleException("The npm and Android artifact versions must match.")
+    }
+    def sources = metadata.files.collect { path ->
+        new File(source, path).isDirectory() ? "$path/**" : path
+    }
+    from(source) { spec -> spec.include(sources + ["package.json"]) }
+    from(rootProject.file("../../LICENSE"))
+    into(layout.buildDirectory.dir("react-native"))
+}
