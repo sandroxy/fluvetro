@@ -60,6 +60,13 @@ to `fluvetro-view` through `configuration`. Read `event.detail` in
 `@glassevent`. This path cannot sample live WebView pixels in regular
 `app-vue` pages.
 
+For a manually assembled classic UTS offline project, check the Android
+component registrations in `dcloud_uniplugins.json`. If the template does
+not register them, add `component` entries for `fluvetro-source` and
+`fluvetro-view` pointing to the exported `FluvetroSourceComponent` and
+`FluvetroViewComponent`, respectively. Qualify both classes with the
+generated Kotlin package name. Keep the legacy plugin out of this build.
+
 In uni-app x, create `FluvetroView(event.detail.element, json)` in the
 [native-view init handler](https://doc.dcloud.net.cn/uni-app-x/component/native-view.html).
 Call `configure(json)` for updates. In `onReady`, obtain a separate background
@@ -67,7 +74,9 @@ element and create `FluvetroSource(element, name)`. The constructor throws if
 the [element has no Android View](https://doc.dcloud.net.cn/uni-app-x/api/dom/unielement.html).
 Call `setPresented(false)` when hidden and pass `true` on return. Call
 `destroy()` on both objects and discard references before replacement or
-unmount. The example targets Android Vapor. Check other renderers separately.
+unmount. The example targets Android Vapor. Read fields such as `kind` and
+`index` directly from `event.detail`. In bytecode mode this object does
+not expose UTS methods such as `getString()`. Check other renderers separately.
 
 ## Background and layout
 
@@ -78,6 +87,11 @@ sources yield `NOT_READY`. Duplicate names, recursion, secure windows and
 unsupported content trigger fallback. The current source excludes WebView,
 SurfaceView and TextureView. See the [material contract](materials.md#background-ownership)
 for the full limits.
+
+Keep the native hierarchy small in long lists. Each admission check considers
+up to 96 views and returns `UNSUPPORTED` if it exceeds that limit. In React
+Native, consider a virtualized list or `removeClippedSubviews` on a suitable
+scroll container. Check that content and shadows stay visible during scrolling.
 
 Android handles View invalidation, scrolling and relative motion. If custom
 drawing changes pixels without invalidating its View, increment `revision`

@@ -139,6 +139,20 @@ public final class ControlIntegrationTest {
         });
     }
 
+    @Test public void stackedContentCentersWithoutShrinkingNativeTargets() throws Exception {
+        main(() -> host.choices.configure(SELECTOR.replace("\"One\"", "{\"text\":\"One\",\"icon\":\"control_icon\"}")));
+        frame();
+        main(() -> {
+            android.widget.Button first = (android.widget.Button) host.choices.getChildAt(0);
+            android.graphics.drawable.Drawable icon = first.getCompoundDrawables()[1];
+            assertNotNull(icon);
+            int spare = first.getHeight() - first.getLayout().getHeight() - icon.getIntrinsicHeight();
+            assertTrue(spare > 0);
+            assertEquals(spare / 2, icon.getBounds().top);
+            assertEquals(host.choices.getHeight() - 2 * host.dp(4), first.getHeight());
+        });
+    }
+
     @Test public void reflowPreservesFullLabelsAndReturnsToEnhancedHorizontalLayout() throws Exception {
         main(() -> host.choices.configure(SELECTOR.replace("Two", "A much longer label for accessibility")));
         await(() -> host.choices.getOrientation() == LinearLayout.VERTICAL && host.choices.status() == MaterialStatus.UNSUPPORTED && host.height > 56);

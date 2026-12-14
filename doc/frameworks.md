@@ -50,13 +50,19 @@ Vue 3 和对应 Android SDK。可将页面复制到宿主的 `pages`，在 `page
 `fluvetro-view` 的 `configuration` 接收完整 JSON 字符串，`@glassevent` 从 `event.detail` 取值。
 普通 `app-vue` 页面无法用这条路径读取 WebView 的实时像素。
 
+手动集成经典 UTS 离线工程时，检查 `dcloud_uniplugins.json` 中的 Android 组件注册。
+如模板未自动注册，将 `fluvetro-source` 和 `fluvetro-view` 分别以 `component` 类型
+映射到本次导出的 `FluvetroSourceComponent` 和 `FluvetroViewComponent`。
+完整类名使用生成的 Kotlin 包名。不要同时装入 legacy 插件。
+
 uni-app x 在 [native-view 的 init](https://doc.dcloud.net.cn/uni-app-x/component/native-view.html)
 中创建 `FluvetroView(event.detail.element, json)`，之后调用 `configure(json)`。
 在 `onReady` 拿到独立背景元素后创建 `FluvetroSource(element, name)`。
 [元素必须已生成原生 View](https://doc.dcloud.net.cn/uni-app-x/api/dom/unielement.html)。
 如果没有原生 View，构造会报错。隐藏时调用 `setPresented(false)`，恢复时传 `true`。
 替换或卸载前分别调用两个对象的 `destroy()` 并丢弃引用。
-示例面向 Android Vapor。其他页面渲染器需要单独检查。
+示例面向 Android Vapor。按示例从 `event.detail` 直接读取 `kind`、`index` 等字段。
+在字节码渲染模式下，回调对象没有 `getString()` 等 UTS 方法。其他页面渲染器需要单独检查。
 
 ## 背景与布局
 
@@ -64,6 +70,10 @@ uni-app x 在 [native-view 的 init](https://doc.dcloud.net.cn/uni-app-x/compone
 背景不能包含玻璃。源缺失或不相交时返回 `NOT_READY`，源重名、递归、受保护窗口或
 不支持的内容会回退。当前取景排除 WebView、SurfaceView、TextureView 等来源。
 完整限制见[材质契约](materials.md#background-ownership)。
+
+长列表应控制取景区域内的原生视图数量。一次检查最多考虑 96 个视图，超出时返回
+`UNSUPPORTED`。RN 可使用虚拟列表或在合适的滚动容器上设置 `removeClippedSubviews`，
+并检查滚动时的内容和阴影是否完整。
 
 普通 View 的重绘、滚动和相对位置变化在原生帧上处理。如果自绘背景更新后没有使 View 失效，
 可在实际变化时递增 RN 背景或经典来源的 `revision`，或调用 x 的 `source.refresh()`。

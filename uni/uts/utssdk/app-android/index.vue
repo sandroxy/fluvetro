@@ -20,7 +20,10 @@ export default {
   NVLoad(): GlassControl {
     const control = new GlassControl($androidContext!)
     control.setListener((kind: string, index: Int, status: string, message: string, height: Int) => {
-      this.$emit('glassevent', { kind: kind, index: index, status: status, message: message, height: height })
+      // The nvue bridge serializes a UTSJSONObject as its backing fields.
+      // A map keeps the public fields directly on event.detail.
+      const detail: UTSJSONObject = { kind: kind, index: index, status: status, message: message, height: height }
+      this.$emit('glassevent', detail.toMap())
     })
     return control
   },

@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Resources;
 import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.Layout;
@@ -335,6 +336,16 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
             setFocusable(config.selection()); setClickable(config.selection());
             setImportantForAccessibility(config.selection() || !config.clickable ? IMPORTANT_FOR_ACCESSIBILITY_YES : IMPORTANT_FOR_ACCESSIBILITY_NO);
             setBackground(config.selection() ? feedback(null, config.appearance.contentColor) : null);
+        }
+        @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            // TextView centers its text but pins a top drawable to the padding edge.
+            // Offset the icon within the full-sized native focus and click target.
+            Drawable icon = getCompoundDrawables()[1];
+            if (icon == null || getLayout() == null) return;
+            int available = getHeight() - getCompoundPaddingTop() - getCompoundPaddingBottom();
+            int offset = Math.max(0, (available - getLayout().getHeight()) / 2);
+            icon.setBounds(0, offset, icon.getIntrinsicWidth(), offset + icon.getIntrinsicHeight());
         }
         float naturalWidth() {
             return Math.max(Layout.getDesiredWidth(getText(), getPaint()), getCompoundDrawables()[1] == null
