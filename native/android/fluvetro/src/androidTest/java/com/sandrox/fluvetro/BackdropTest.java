@@ -7,6 +7,7 @@ import android.view.TextureView;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.WebView;
 import android.widget.FrameLayout;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SdkSuppress;
@@ -52,6 +53,46 @@ public final class BackdropTest {
             main(() -> list[0].removeView(late[0]));
             await(() -> buttons[0].material().isMaterialReady());
         } finally { finish(host); }
+    }
+
+    @Test public void texturePermissionDoesNotAuthorizeWebContentOrSeparateSurfaces() throws Exception {
+        MaterialTestActivity host = start();
+        WebView[] web = new WebView[1];
+        GlassLayout[] button = new GlassLayout[1];
+        FrameLayout[] content = new FrameLayout[1];
+        SurfaceView[] surface = new SurfaceView[1];
+        try {
+            awaitReady(host);
+            main(() -> {
+                host.root.removeAllViews();
+                content[0] = new FrameLayout(host);
+                host.root.addView(content[0], new FrameLayout.LayoutParams(-1, -1));
+                web[0] = new WebView(host);
+                content[0].addView(web[0], host.positioned(150, 80, 10, 100));
+                button[0] = glass(host, new ViewBackdrop(content[0], host.getWindow(), Color.BLUE, true), 15);
+            });
+            await(() -> button[0].material().status() == MaterialStatus.UNSUPPORTED);
+            main(() -> content[0].removeView(web[0]));
+            await(() -> button[0].material().isMaterialReady());
+            main(() -> {
+                surface[0] = new SurfaceView(host);
+                content[0].addView(surface[0], host.positioned(150, 80, 10, 100));
+            });
+            await(() -> button[0].material().status() == MaterialStatus.UNSUPPORTED);
+            main(() -> {
+                assertEquals(0L, host.session.budget().pixels());
+                content[0].removeView(surface[0]);
+            });
+            await(() -> button[0].material().isMaterialReady());
+        } finally {
+            main(() -> {
+                if (web[0] != null) {
+                    content[0].removeView(web[0]);
+                    web[0].destroy();
+                }
+            });
+            finish(host);
+        }
     }
 
     @Test public void surfaceCopyIsLocalAndRetiresOnMotionAndClose() throws Exception {

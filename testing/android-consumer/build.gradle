@@ -39,7 +39,7 @@ tasks.register("verifyBinaryInput") {
                 throw new GradleException("Unexpected classes embedded in the AAR")
             }
             def rules = aar.getInputStream(aar.getEntry("proguard.txt")).getText("UTF-8")
-            if (!rules.contains("OpticalRenderer") || !rules.contains("ThermalPolicy")) throw new GradleException("API-isolation rules are missing")
+            if (!rules.contains("OpticalRenderer") || !rules.contains("ThermalPolicy") || !rules.contains("SurfaceBackdrop")) throw new GradleException("API-isolation rules are missing")
         }
         def digest = java.security.MessageDigest.getInstance("SHA-256").digest(input.file.bytes).encodeHex().toString()
         def record = layout.buildDirectory.file("verification/aar-input.txt").get().asFile

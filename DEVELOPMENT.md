@@ -22,8 +22,10 @@ native/android/gradlew -p native/android :fluvetro:assembleDebugAndroidTest \
 ```
 
 Unit tests cover shader fingerprints, analytic motion, cancellation, ordinary
-press without a selector, and logical resource admission. They do not render GPU
-pixels. Instrumentation compilation is distinct from executing instrumentation.
+press without a selector, and admission of simultaneous controls across display
+sizes. Include a bottom navigation bar and a separate selector at the same time
+when changing the recording estimates. Unit tests do not render GPU pixels.
+Instrumentation compilation is distinct from executing instrumentation.
 
 ## Native window tests
 
@@ -49,6 +51,11 @@ their purpose ends, preserving useful failure evidence and active build inputs.
 PixelCopy tests compare actual light/dark window pixels for changing sources,
 moving surfaces, static reuse and fresh versus cached press compositions. They
 also exercise partial shader initialization and deferred native-ripple disposal.
+The texture and independent-surface tests use an opaque cover to distinguish
+recorded pixels from a transparent fallback. Test delayed first buffers,
+unrelated layers in long lists, secure windows, movement and source withdrawal.
+Keep the window tests for contention during drag, a waiter returning to glass
+after release, and ordinary backgrounding distinct from low-memory failures.
 These are regression checks, not comparison against a real application's visual
 baseline or an endorsement of every shape and background combination.
 
@@ -81,7 +88,9 @@ source/artifact identity, consumer acceptance and separate authorization.
 The optional controls AAR depends on the core. Framework runtimes belong in
 the consumer. The controls tests compare native and adapted window pixels,
 exercise source registration and failure ownership, and check native input,
-inactive pages, invalid configuration and text reflow.
+inactive pages, invalid configuration and text reflow. Verify opt-in recording
+per control, native provider replacement and late registration failures. Confirm
+that priority and availability changes preserve native input.
 
 Use the [integration commands](doc/frameworks-EN.md) to prepare local packages.
 The Android version in `gradle.properties` and the npm package version must agree.

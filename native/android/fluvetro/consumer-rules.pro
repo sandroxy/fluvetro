@@ -3,3 +3,5 @@
 -keep,allowshrinking,allowobfuscation class com.sandrox.fluvetro.OpticalRenderer { *; }
 -keep,allowshrinking,allowobfuscation class com.sandrox.fluvetro.OpticalRenderer$* { *; }
 -keep,allowshrinking,allowobfuscation class com.sandrox.fluvetro.ThermalPolicy { *; }
+-keep,allowshrinking,allowobfuscation class com.sandrox.fluvetro.SurfaceBackdrop { *; }
+-keep,allowshrinking,allowobfuscation class com.sandrox.fluvetro.SurfaceBackdrop$* { *; }
