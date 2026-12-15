@@ -122,6 +122,9 @@ surface.setOnClickListener(view -> runApplicationAction());
 
 暂时隐藏后继续使用同一会话，最终销毁逻辑所有者时调用 `session.close()`。
 `setEnabled(false)` 释放增强资源；再次启用会重新评估条件，但不清除失败锁。
+多个材质会按显示尺寸共享绘制预算。使用 `material.setPriority(RecordingBudget.Priority.HIGH)`
+为重要操作争取空间。默认 `NORMAL`，辅助控件可选 `LOW`。正在按住的控件优先。
+未分到预算的控件保留原生绘制，空间释放后会自动重新评估，无需重建。
 不要为每个控件分别创建会话绕开总预算，也不要通过重建会话自动重试渲染失败。
 确有独立生命周期的界面可以拥有独立会话。
 失败原因可通过 `session.failure()` 和 `session.failureCause()` 查询；不会自动重试。

@@ -38,6 +38,57 @@ public final class MaterialLifecycleTest {
         } finally { finish(host); }
     }
 
+    @Test public void newDemandDoesNotInterruptSelectionAndWaitingControlsRecover() throws Exception {
+        MaterialTestActivity host = start();
+        Object reservation = new Object();
+        try {
+            awaitReady(host);
+            main(() -> {
+                host.pill.setVisibility(View.GONE);
+                host.circle.setVisibility(View.GONE);
+                host.rectangle.setVisibility(View.GONE);
+                RecordingBudget budget = host.session.budget();
+                assertTrue(budget.reserve(reservation, 400_000, budget.pixelLimit() - budget.pixels(), 800, 500));
+                host.choices.material.setPriority(RecordingBudget.Priority.LOW);
+                touch(host.choices, MotionEvent.ACTION_DOWN, 0, host.choices.getHeight() / 2f);
+                touch(host.choices, MotionEvent.ACTION_MOVE, 1, host.choices.getHeight() / 2f);
+                host.pill.material().setPriority(RecordingBudget.Priority.HIGH);
+                host.pill.setVisibility(View.VISIBLE);
+            });
+            await(() -> host.pill.material().status() == MaterialStatus.BUDGET_EXCEEDED);
+            main(() -> {
+                assertTrue(host.choices.material.isPreviewing());
+                touch(host.choices, MotionEvent.ACTION_UP, 1, host.choices.getHeight() / 2f);
+                assertEquals(1, host.choices.commits);
+            });
+            await(() -> host.pill.material().isMaterialReady()
+                && host.choices.material.status() == MaterialStatus.BUDGET_EXCEEDED);
+            main(() -> {
+                assertNull(host.choices.material.renderer);
+                host.session.budget().release(reservation);
+            });
+            await(() -> host.choices.material.isMaterialReady() && host.pill.material().isMaterialReady());
+            main(() -> {
+                assertEquals(1, host.choices.commits);
+                assertEquals(1, host.choices.material.selectedIndex());
+            });
+        } finally { finish(host); }
+    }
+
+    @Test public void backgroundTransitionReleasesRecordingsWithoutPoisoningTheWindow() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            main(() -> {
+                host.session.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND);
+                assertNull(host.session.failure());
+                assertEquals(0, host.session.budget().pixels());
+                host.session.refresh();
+            });
+            awaitReady(host);
+        } finally { finish(host); }
+    }
+
     @Test public void temporaryDetachRestoresOnFirstDrawAndDoesNotReplayPress() throws Exception {
         MaterialTestActivity host = start();
         try {

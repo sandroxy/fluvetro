@@ -125,17 +125,27 @@ and the session's `RecordingBudget`.
 | --- | --- |
 | Sampling margin | 32 px |
 | Maximum edge | 4,096 px |
-| Per node | 786,432 pixels |
-| Per selector | 3,145,728 pixels |
-| Per session | 4,718,592 pixels |
+| Per node | Half the display area, bounded to 786,432–2,097,152 pixels |
+| Per session | Four display areas, bounded to 4,718,592–16,777,216 pixels |
 
-These conservative limits originated with one selector, an inline control and a
-small number of actions. They are not GPU-memory byte caps or proof that every
-area and combination fits. Whether a combination fits depends on its actual
-geometry and other active reservations. Reservations account for source/overflow, content,
-shadow and highlight layers before renderer creation and are released on
-suspension. Intermediate effects and platform caches add memory beyond these
-logical counts. Releasing references does not promise immediate OS memory return.
+The session reads the application display metrics on activation and configuration
+changes. These are working-set estimates for multi-pass controls. The floors
+preserve room for a navigation bar on a small display. The ceilings bound work
+on larger displays. Neither guarantees GPU memory usage or a particular frame
+time. Inspect `pixelLimit()`, `nodePixelLimit()` and `pixels()` on the session
+budget for the effective limits and committed area.
+
+Selectors use the same pool as other materials. The estimate includes source
+and motion margins, the maximum blur padding of the colored pass, shadows,
+highlight layers and the lens's inner shadow. It does not reduce resolution or
+alter the optical program. Invalid sizes and oversized nodes remain ineligible.
+
+Explicit external reservations retain ownership until released. Within the
+remaining space, a held control takes precedence, followed by HIGH, NORMAL
+(the default) and LOW priority in request order. A waiting control uses native
+drawing. Releasing a grant or changing priority, size or display can restore
+the effect without a retry timer. The budget governs rendering only. No
+navigation decision or automatic click results from a grant change.
 
 `MaterialStatus` distinguishes disabled, not ready, unsupported, budget exceeded,
 temporary policy restriction, failed, rendered and closed. Only `RENDERED` means
@@ -144,7 +154,8 @@ does not report fallback as optical success.
 
 Power saving, high text contrast, invalid/zero animator scale and severe thermal
 state temporarily restrict enhancement. Thermal restriction recovers at light
-or normal; moderate preserves the prior state. Low-RAM/low-memory admission,
+or normal; moderate preserves the prior state. UI-hidden and background-LRU
+notifications release recordings without locking the session. Low-RAM/low-memory admission,
 memory pressure, initialization, rendering and cleanup failures lock the session.
 Re-enabling never clears that lock. Final close removes subscriptions, policy
 listeners and reservations. Partial initialization cleans up previously acquired

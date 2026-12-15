@@ -27,18 +27,21 @@ final class GlassGeometry {
         if (edgeWidth > RecordingBudget.MAX_EDGE || edgeHeight > RecordingBudget.MAX_EDGE) return false;
         long source = sourceWidth * sourceHeight;
         long largest = Math.max(source, shadow(width, height, density));
-        long required = source + surface(width, height, density);
+        // Only the colored-content pass can need blur padding. Its largest
+        // footprint is at rest. Reserve that envelope across press and release.
+        long required = source + surface(width, height, density, 0);
         if (choices > 0) {
             required += area(width + 24 * density, height + 28 * density)
-                + surface(width, inkHeight, density) + surface((width - 8 * density) / choices, inkHeight, density);
-            if (required > RecordingBudget.MAX_SELECTION_PIXELS) return false;
+                + surface(width, inkHeight, density, Math.ceil(8 * density) * 2)
+                + surface((width - 8 * density) / choices, inkHeight, density, 0)
+                + area((width - 8 * density) / choices, inkHeight); // lens inner shadow
         }
         return budget.reserve(owner, largest, required, edgeWidth, edgeHeight);
     }
 
     private static long area(double width, double height) { return (long) Math.ceil(width) * (long) Math.ceil(height); }
-    private static long surface(double width, double height, float density) {
-        return area(width + 16 * density, height + 16 * density)
+    private static long surface(double width, double height, float density, double padding) {
+        return area(width + padding, height + padding)
             + shadow(width, height, density) + area(width + 2, height + 2) + area(width, height);
     }
     private static long shadow(double width, double height, float density) {

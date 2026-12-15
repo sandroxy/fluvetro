@@ -145,6 +145,12 @@ restoration behavior from the caller.
 `FAILED` and `CLOSED` remain distinct. Always provide usable native backgrounds,
 content and actions; do not label native fallback as successful glass rendering.
 
+Materials share a display-sized recording budget. Use
+`material.setPriority(RecordingBudget.Priority.HIGH)` for primary actions or
+`LOW` for secondary controls. The default is `NORMAL`. A held control takes
+precedence. Waiting controls draw normally and are reconsidered automatically
+when space becomes available.
+
 Reuse the session after temporary hiding; call `session.close()` when its logical
 owner is destroyed. `setEnabled(false)` releases enhanced resources. Re-enabling
 reassesses conditions without clearing a failure lock. Do not create one session

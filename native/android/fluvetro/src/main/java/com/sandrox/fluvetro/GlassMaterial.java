@@ -32,6 +32,7 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
     float density;
     int x, y, marginX, marginY;
     private final BackdropSource source;
+    private final RecordingBudget.Request allocation = new RecordingBudget.Request(this::allocationChanged);
     private final boolean nativeWillNotDraw;
     private final int[] location = new int[2];
     private BackdropSource.Connection connection;
@@ -84,6 +85,21 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
         GlassSession.requireMainThread();
         if (cornerRadius == -1) return;
         cornerRadius = -1; release(); contentChanged(); invalidate();
+    }
+
+    /** Sets the relative importance under contention. Default is NORMAL. */
+    public final void setPriority(RecordingBudget.Priority priority) {
+        GlassSession.requireMainThread();
+        session.budget().rank(allocation, Objects.requireNonNull(priority, "priority"), allocation.held);
+    }
+
+    private void allocationChanged() {
+        if (!registered || closed) return;
+        if (!allocation.granted) {
+            releaseRenderer();
+            lastStatus = MaterialStatus.BUDGET_EXCEEDED;
+        }
+        view.postInvalidateOnAnimation();
     }
 
     public final void setMaterialVisible(boolean visible) {
@@ -209,7 +225,9 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
         } finally { capturing = false; canvas.restoreToCount(save); }
         ready = rendered;
         updateElevation(rendered);
-        if (!rendered) release(); else drawFocus(canvas);
+        if (rendered) drawFocus(canvas);
+        else if (outcome == MaterialStatus.BUDGET_EXCEEDED && !allocation.granted) releaseRenderer();
+        else release();
         lastStatus = rendered ? MaterialStatus.RENDERED : outcome;
         return rendered;
     }
@@ -228,7 +246,8 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
         if (sourceState != BackdropSource.Availability.READY) return sourceState == BackdropSource.Availability.UNSUPPORTED
             ? MaterialStatus.UNSUPPORTED : MaterialStatus.NOT_READY;
         prepareMargins();
-        return GlassGeometry.reserve(session.budget(), this, getWidth(), getHeight(), density, choiceCount(), marginX, marginY)
+        session.budget().rank(allocation, allocation.priority, ready && held());
+        return GlassGeometry.reserve(session.budget(), allocation, getWidth(), getHeight(), density, choiceCount(), marginX, marginY)
             ? MaterialStatus.RENDERED : MaterialStatus.BUDGET_EXCEEDED;
     }
 
@@ -270,6 +289,8 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
 
     final void startFrameTime(long timeNanos) { if (frameTime == 0) frameTime = timeNanos; }
     final void kick() {
+        // Protect an ongoing drag even if another control draws before our next frame.
+        if (ready && held()) session.budget().rank(allocation, allocation.priority, true);
         if (!posted && registered && ready && session.allowed() && motion.running()) {
             posted = true; Choreographer.getInstance().postFrameCallback(this);
         }
@@ -288,9 +309,14 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
         posted = false; frameTime = 0; interrupted(); motion.stop();
     }
     @Override public final void release() {
+        session.budget().release(allocation);
+        releaseRenderer();
+    }
+
+    private void releaseRenderer() {
         ready = false; lastStatus = MaterialStatus.NOT_READY; stopMotion(); updateElevation(false);
         if (overflow != null) overflow.clear();
-        Renderer previous = renderer; renderer = null; session.budget().release(this);
+        Renderer previous = renderer; renderer = null;
         try { if (previous != null) previous.release(); }
         catch (RuntimeException | LinkageError | OutOfMemoryError unavailable) { session.fail(GlassSession.Failure.CLEANUP, unavailable); }
     }

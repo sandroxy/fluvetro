@@ -57,6 +57,12 @@ public final class GlassSession implements ComponentCallbacks2, AutoCloseable {
     public GlassSession(Context context) {
         requireMainThread();
         this.context = Objects.requireNonNull(Objects.requireNonNull(context, "context").getApplicationContext(), "application context");
+        sizeRecordings();
+    }
+
+    private void sizeRecordings() {
+        android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+        budget.resize(metrics.widthPixels, metrics.heightPixels);
     }
 
     static void requireMainThread() {
@@ -114,6 +120,7 @@ public final class GlassSession implements ComponentCallbacks2, AutoCloseable {
         if (!enabled() || !active.add(participant)) return;
         if (active.size() == 1) {
             try {
+                sizeRecordings();
                 ActivityManager manager = context.getSystemService(ActivityManager.class);
                 if (manager == null || manager.isLowRamDevice()) { fail(Failure.MEMORY); return; }
                 ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo(); manager.getMemoryInfo(info);
@@ -213,12 +220,14 @@ public final class GlassSession implements ComponentCallbacks2, AutoCloseable {
         releaseParticipants(); watched.clear(); budget.clear(); unregister();
     }
 
-    @Override public void onConfigurationChanged(Configuration configuration) { refreshPolicy(); }
+    @Override public void onConfigurationChanged(Configuration configuration) { sizeRecordings(); refreshPolicy(); }
     @SuppressWarnings("deprecation")
     @Override public void onLowMemory() { fail(Failure.MEMORY); }
     @SuppressWarnings("deprecation")
     @Override public void onTrimMemory(int level) {
-        if (level == TRIM_MEMORY_UI_HIDDEN) {
+        // Moving onto the background LRU list is a visibility event, not
+        // evidence that this renderer failed to allocate.
+        if (level == TRIM_MEMORY_UI_HIDDEN || level == TRIM_MEMORY_BACKGROUND) {
             for (Participant participant : new ArrayList<>(active)) {
                 try { participant.release(); }
                 catch (RuntimeException | LinkageError | OutOfMemoryError unavailable) { fail(Failure.CLEANUP, unavailable); }
