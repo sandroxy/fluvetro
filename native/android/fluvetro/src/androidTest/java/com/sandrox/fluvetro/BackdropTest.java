@@ -1,0 +1,118 @@
+package com.sandrox.fluvetro;
+
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.SurfaceTexture;
+import android.view.TextureView;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.filters.SdkSuppress;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import static com.sandrox.fluvetro.MaterialLifecycleTest.*;
+import static com.sandrox.fluvetro.MaterialPixelsTest.pixels;
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+@SdkSuppress(minSdkVersion = 33)
+public final class BackdropTest {
+    private static GlassLayout glass(MaterialTestActivity host, BackdropSource source, int x) {
+        GlassLayout target = new GlassLayout(host, host.session, source,
+            new GlassAppearance(true, Color.WHITE, Color.WHITE));
+        target.setBackgroundColor(Color.BLACK);
+        host.root.addView(target, host.positioned(120, 52, x, 120));
+        return target;
+    }
+
+    @Test public void aLongListStillRejectsAnIntersectingLateLayer() throws Exception {
+        MaterialTestActivity host = start();
+        FrameLayout[] list = new FrameLayout[1]; View[] late = new View[1];
+        GlassLayout[] buttons = new GlassLayout[2];
+        try {
+            awaitReady(host);
+            main(() -> {
+                host.root.removeAllViews();
+                list[0] = new FrameLayout(host);
+                host.root.addView(list[0], new FrameLayout.LayoutParams(-1, -1));
+                for (int i = 0; i < 200; i++) {
+                    View row = new View(host);
+                    list[0].addView(row, host.positioned(120, 16, 12, 16 * i));
+                }
+                late[0] = new View(host);
+                late[0].setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+                list[0].addView(late[0], host.positioned(40, 40, 28, 123));
+                ViewBackdrop source = new ViewBackdrop(list[0], host.getWindow(), Color.BLUE);
+                buttons[0] = glass(host, source, 15); buttons[1] = glass(host, source, 200);
+            });
+            await(() -> buttons[0].material().status() == MaterialStatus.UNSUPPORTED
+                && buttons[1].material().isMaterialReady());
+            main(() -> list[0].removeView(late[0]));
+            await(() -> buttons[0].material().isMaterialReady());
+        } finally { finish(host); }
+    }
+
+    @Test public void aHardwareTextureChangesBothLensesWithoutReplacingItsListener() throws Exception {
+        MaterialTestActivity host = start();
+        TextureView[] texture = new TextureView[1];
+        GlassLayout[] buttons = new GlassLayout[2];
+        int[] frames = {0};
+        TextureView.SurfaceTextureListener listener = new TextureView.SurfaceTextureListener() {
+            @Override public void onSurfaceTextureUpdated(SurfaceTexture stream) { frames[0]++; }
+            @Override public void onSurfaceTextureAvailable(SurfaceTexture stream, int width, int height) { }
+            @Override public void onSurfaceTextureSizeChanged(SurfaceTexture stream, int width, int height) { }
+            @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture stream) { return true; }
+        };
+        try {
+            awaitReady(host);
+            main(() -> {
+                host.root.removeAllViews();
+                FrameLayout content = new FrameLayout(host);
+                host.root.addView(content, new FrameLayout.LayoutParams(-1, -1));
+                texture[0] = new TextureView(host);
+                texture[0].setSurfaceTextureListener(listener);
+                content.addView(texture[0], new FrameLayout.LayoutParams(-1, host.dp(250)));
+                // A black sibling makes a transparent or stale result detectable.
+                View cover = new View(host); cover.setBackgroundColor(Color.BLACK);
+                host.root.addView(cover, new FrameLayout.LayoutParams(-1, -1));
+                ViewBackdrop source = new ViewBackdrop(content, host.getWindow(), Color.BLACK, true);
+                buttons[0] = glass(host, source, 15); buttons[1] = glass(host, source, 200);
+            });
+            await(() -> texture[0].isAvailable());
+            frame(host.root);
+            main(() -> {
+                assertEquals("No buffer has been published", MaterialStatus.NOT_READY, buttons[0].material().status());
+                BackdropSource.Connection ordinary = new ViewBackdrop(texture[0], host.getWindow(), Color.BLUE)
+                    .connect(buttons[0], () -> { });
+                try { assertEquals(BackdropSource.Availability.UNSUPPORTED, ordinary.availability()); }
+                finally { ordinary.close(); }
+            });
+            for (int color : new int[]{Color.RED, Color.GREEN, Color.RED}) {
+                int[] previous = new int[1];
+                main(() -> {
+                    previous[0] = frames[0];
+                    Canvas frame = texture[0].lockCanvas(null);
+                    assertNotNull(frame);
+                    try { frame.drawColor(color); }
+                    finally { texture[0].unlockCanvasAndPost(frame); }
+                });
+                await(() -> frames[0] > previous[0] && buttons[0].material().isMaterialReady()
+                    && buttons[1].material().isMaterialReady());
+                frame(host.root);
+                for (GlassLayout button : buttons) {
+                    int[] image = pixels(host, button);
+                    int center = image[image.length / 2 + button.getWidth() / 2];
+                    int delta = Color.red(center) - Color.green(center);
+                    assertTrue("Wrong texture pixels " + Integer.toHexString(center),
+                        color == Color.RED ? delta > 60 : delta < -60);
+                }
+            }
+            main(() -> {
+                assertSame(listener, texture[0].getSurfaceTextureListener());
+                host.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            });
+            await(() -> buttons[0].material().status() == MaterialStatus.UNSUPPORTED);
+        } finally { finish(host); }
+    }
+}

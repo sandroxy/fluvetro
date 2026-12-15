@@ -23,8 +23,8 @@ effective appearance, actions and navigation.
   restriction and failure.
 
 The minimum Android API is 23. Enhancement requires API 33+, hardware
-acceleration and a valid background source. `ViewBackdrop` currently supports
-ordinary View content in one window; its exclusions, geometry and resource
+acceleration and a valid background source. `ViewBackdrop` supports ordinary Views
+and opt-in hardware TextureViews in one window. Its exclusions, geometry and resource
 boundaries are defined in the [material contract](doc/materials.md). It does not
 automatically obtain WebView or independently composed surface backgrounds.
 

@@ -64,6 +64,11 @@ surface.setOnClickListener(view -> runApplicationAction());
 内容变化后调用 `backdrop.invalidate()`，自定义 Canvas 内容也需要通知。多个控件可共享
 同一个 `ViewBackdrop`，各自解除订阅不会相互覆盖。
 
+若拥有背景纹理的显示与取景权限，可传入 `new ViewBackdrop(backgroundView, window, backgroundColor, true)`。
+它直接录制硬件 TextureView，保留宿主监听器。普通构造器继续排除纹理。首帧时间戳为零、
+纹理未就绪时使用原生绘制。请在目标地图或视频组件中检查连续更新、遮挡与恢复。
+独立 SurfaceView、WebView 和受保护窗口不适用此路径。
+
 `GlassLayout` 已转发材质生命周期，提供普通 FrameLayout 的原生内容布局。内容使用
 `GlassAppearance.contentColor` 着色。默认形状为胶囊；宽高相同得到圆形。
 `surface.material().setCornerRadius(radiusPixels)` 设置统一圆角矩形，参数是实际像素。

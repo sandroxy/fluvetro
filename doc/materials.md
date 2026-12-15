@@ -68,11 +68,18 @@ reports `NOT_READY`; the base color alone cannot qualify as live content.
 Root-relative visible bounds are
 converted to screen coordinates before sampling, including in offset windows.
 It rejects outline clips on the source branch, self-sampling, secure windows,
-software layers and intersecting
-WebView, SurfaceView, TextureView or other material content. Its bounded
-hierarchy inspection allows at most 96 visited/considered views per admission.
-Exceeding that bound is unsupported by this source, not successful capture.
-This source's exclusions do not establish permanent limits for future providers.
+software layers and intersecting WebViews, SurfaceViews and other materials.
+One source indexes exceptional layers once per traversal, skipping hidden
+and clipped branches. Each target checks only intersecting layers including
+its sampling margins. List length does not determine eligibility.
+
+The opt-in TextureView path records the existing hardware layer. It requires
+an attached, aligned, hardware-accelerated, unprotected texture. A missing
+stream or zero buffer timestamp stays NOT_READY. A late first latch gets a
+single deferred check per invalidation. TextureView retains its original
+listener. No bitmap readback or permanent frame loop is installed. Hosts must
+authorize the content and verify that the producer propagates frame updates.
+Use explicit source invalidation when the producer does not invalidate its View.
 
 No source installs a constant frame loop, default full-screen bitmap cache or
 bridge-driven per-frame animation. A custom source must declare unavailable and

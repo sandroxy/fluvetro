@@ -234,7 +234,7 @@ public final class MaterialPixelsTest {
         material.motion.scaleX.snap(scale); material.motion.scaleY.snap(scale);
     }
 
-    private static int[] pixels(MaterialTestActivity host, View view) throws Exception {
+    static int[] pixels(MaterialTestActivity host, View view) throws Exception {
         return pixels(host, view, 0);
     }
 

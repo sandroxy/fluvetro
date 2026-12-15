@@ -72,7 +72,14 @@ same window. The source must not contain the material itself. Give the surface
 actual layout dimensions and allow room for visual overflow in its parents;
 do not enlarge hit bounds to accommodate scaling. Call `backdrop.invalidate()`
 after source content changes, including custom Canvas drawing. Multiple controls
-may share a `ViewBackdrop`; unsubscribing one does not overwrite another.
+may share a `ViewBackdrop`. Each subscription closes independently.
+
+For content you are authorized to sample, use
+`new ViewBackdrop(backgroundView, window, backgroundColor, true)` to record
+hardware TextureViews directly. The producer keeps its listener. The default
+constructor excludes textures. Missing buffers and a zero first timestamp
+use native fallback. Check live updates, overlap and resumption in the target
+map or video component. This path excludes SurfaceViews, WebViews and secure windows.
 
 `GlassLayout` forwards lifecycle events and uses normal FrameLayout child layout.
 Content is tinted with `GlassAppearance.contentColor`. Its default shape is a
