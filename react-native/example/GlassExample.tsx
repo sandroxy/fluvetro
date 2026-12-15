@@ -13,7 +13,7 @@ export function GlassExample() {
       <GlassView
         style={{position: 'absolute', left: 28, top: 100, width: 300, height}}
         options={{
-          source: 'scene', dark: false, baseColor: '#FFFFFF', fallbackColor: '#DDDDDD',
+          source: 'scene', priority: 'high', dark: false, baseColor: '#FFFFFF', fallbackColor: '#DDDDDD',
           color: '#102040', selectedColor: '#005BCD', items: ['One', 'Two', 'Three'], selected,
         }}
         onGlassEvent={event => {

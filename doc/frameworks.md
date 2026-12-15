@@ -58,9 +58,12 @@ Vue 3 和对应 Android SDK。可将页面复制到宿主的 `pages`，在 `page
 uni-app x 在 [native-view 的 init](https://doc.dcloud.net.cn/uni-app-x/component/native-view.html)
 中创建 `FluvetroView(event.detail.element, json)`，之后调用 `configure(json)`。
 在 `onReady` 拿到独立背景元素后创建 `FluvetroSource(element, name)`。
-[元素必须已生成原生 View](https://doc.dcloud.net.cn/uni-app-x/api/dom/unielement.html)。
-如果没有原生 View，构造会报错。隐藏时调用 `setPresented(false)`，恢复时传 `true`。
-替换或卸载前分别调用两个对象的 `destroy()` 并丢弃引用。
+为背景保留独立的原生 View，示例使用 `:flatten="false"`。若此时
+[`getAndroidView()`](https://doc.dcloud.net.cn/uni-app-x/api/dom/element.html) 仍为空，
+插件会在窗口发生布局时重新检查该元素，成功后立即移除监听。无效名称和等待时缺失 Activity 会报错。
+若元素始终没有原生 View，`source.isBound()` 返回 false，控件保持 `NOT_READY`。
+成功绑定后仍需看控件的绘制状态。隐藏时调用 `setPresented(false)`，恢复时传 `true`。
+替换或卸载前分别调用两个对象的 `destroy()` 并丢弃引用，等待绑定时也要这样做。
 示例面向 Android Vapor。按示例从 `event.detail` 直接读取 `kind`、`index` 等字段。
 在字节码渲染模式下，回调对象没有 `getString()` 等 UTS 方法。其他页面渲染器需要单独检查。
 
@@ -68,12 +71,15 @@ uni-app x 在 [native-view 的 init](https://doc.dcloud.net.cn/uni-app-x/compone
 
 背景与控件必须在同一 Activity 窗口可见且相交。一个源可服务多个控件，源名称在窗口内唯一。
 背景不能包含玻璃。源缺失或不相交时返回 `NOT_READY`，源重名、递归、受保护窗口或
-不支持的内容会回退。当前取景排除 WebView、SurfaceView、TextureView 等来源。
-完整限制见[材质契约](materials.md#background-ownership)。
+不支持的内容会回退。拥有取景权限时可通过 `allowTextures` 允许背景中的硬件 TextureView。
+这项设置不会让普通 WebView 或 SurfaceView 变成可录制的 View。
+若宿主能直接管理独立表面，可在原生侧用 `new GlassSource(view, name, provider)`
+注册受信任的 `BackdropSource`，页面通过该名称获取背景。这时由提供者管理背景底色、内容许可和刷新。
+例如 `SurfaceBackdrop` 由宿主通知稳定帧。移除控件和注册后，宿主还需关闭提供者。
+限制见[材质契约](materials.md#background-ownership)。
 
-长列表应控制取景区域内的原生视图数量。一次检查最多考虑 96 个视图，超出时返回
-`UNSUPPORTED`。RN 可使用虚拟列表或在合适的滚动容器上设置 `removeClippedSubviews`，
-并检查滚动时的内容和阴影是否完整。
+同一来源且底色和纹理权限相同的控件共享图层检查，列表长度不再决定可用性。
+长列表仍应考虑虚拟列表，滚动时检查内容和阴影是否完整。
 
 普通 View 的重绘、滚动和相对位置变化在原生帧上处理。如果自绘背景更新后没有使 View 失效，
 可在实际变化时递增 RN 背景或经典来源的 `revision`，或调用 x 的 `source.refresh()`。
@@ -91,6 +97,8 @@ uni-app x 在 [native-view 的 init](https://doc.dcloud.net.cn/uni-app-x/compone
 
 | 字段 | 含义 |
 | --- | --- |
+| `priority` | `low`、`normal`（默认）、`high`。额度紧张时优先保障按住的控件，再按优先级分配。 |
+| `allowTextures` | 默认 false。仅在允许录制未受保护的硬件 TextureView 时开启。 |
 | `source` | 必填，长度 1 至 128，仅英文字母、数字、点、下划线和短横线。 |
 | `dark`、`baseColor`、`fallbackColor` | 必填，分别为当前有效外观是否为深色、透明背景后的底色、普通绘制的回退色。 |
 | `color`、`selectedColor` | 必填，分别为普通内容和选中内容的颜色。 |

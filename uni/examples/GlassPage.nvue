@@ -10,7 +10,7 @@
 </template>
 <script>
 const input = {
-  source: 'scene', baseColor: '#FFFFFF', dark: false,
+  source: 'scene', priority: 'high', baseColor: '#FFFFFF', dark: false,
   color: '#102040', selectedColor: '#005BCD', fallbackColor: '#DDDDDD'
 }
 export default {

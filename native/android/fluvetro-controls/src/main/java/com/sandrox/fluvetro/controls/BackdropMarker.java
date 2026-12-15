@@ -18,7 +18,7 @@ public final class BackdropMarker extends View implements AutoCloseable {
     public void setSourceName(String value) {
         if (Objects.equals(name, value)) return;
         unregister();
-        name = ControlOptions.validName(value) ? value : null;
+        name = GlassSource.isValidName(value) ? value : null;
         if (name == null && value != null && !value.isEmpty()) {
             android.util.Log.w("Fluvetro", "Invalid backdrop name. The source has been unregistered.");
         }

@@ -14,6 +14,9 @@ export type GlassOptions = {
   radius?: number;
   textSize?: number;
   active?: boolean;
+  /** Permit capture of trusted, unprotected native TextureViews in this source. */
+  allowTextures?: boolean;
+  priority?: 'low' | 'normal' | 'high';
   enabled?: boolean;
 } & (
   | {items: readonly GlassLabel[]; selected: number; allowVerticalScroll?: boolean; label?: never; clickable?: never}

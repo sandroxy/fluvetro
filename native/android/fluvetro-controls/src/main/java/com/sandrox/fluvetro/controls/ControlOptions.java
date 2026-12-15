@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import com.sandrox.fluvetro.GlassAppearance;
+import com.sandrox.fluvetro.RecordingBudget;
 import java.util.Arrays;
 import java.util.Iterator;
 import org.json.JSONArray;
@@ -16,6 +17,8 @@ final class ControlOptions {
     final String source;
     final int baseColor, fallbackColor, selected;
     final GlassAppearance appearance;
+    final RecordingBudget.Priority priority;
+    final boolean allowTextures;
     final float radius, textSize;
     final boolean enabled, active, allowVerticalScroll, clickable;
     final Item[] items;
@@ -57,8 +60,15 @@ final class ControlOptions {
         if (!(value instanceof JSONObject) || tokener.nextClean() != 0) throw new IllegalArgumentException("Expected one configuration object");
         JSONObject options = (JSONObject) value;
         fields(options, "source", "baseColor", "fallbackColor", "dark", "color", "selectedColor", "radius",
-            "textSize", "enabled", "active", "allowVerticalScroll", "clickable", "label", "items", "selected");
+            "textSize", "enabled", "active", "allowTextures", "priority", "allowVerticalScroll", "clickable", "label", "items", "selected");
         source = sourceName(string(options, "source"));
+        allowTextures = flag(options, "allowTextures", false);
+        switch (options.has("priority") ? string(options, "priority") : "normal") {
+            case "low": priority = RecordingBudget.Priority.LOW; break;
+            case "normal": priority = RecordingBudget.Priority.NORMAL; break;
+            case "high": priority = RecordingBudget.Priority.HIGH; break;
+            default: throw new IllegalArgumentException("Expected priority low, normal or high");
+        }
         baseColor = color(options, "baseColor"); fallbackColor = color(options, "fallbackColor");
         appearance = new GlassAppearance(requiredFlag(options, "dark"), color(options, "color"), color(options, "selectedColor"));
         radius = options.has("radius") ? number(options, "radius", 0, 4096) : -1;
@@ -87,9 +97,8 @@ final class ControlOptions {
 
     boolean selection() { return selected >= 0; }
 
-    static boolean validName(String name) { return name != null && name.matches("[a-zA-Z0-9_.-]{1,128}"); }
     static String sourceName(String name) {
-        if (!validName(name)) throw new IllegalArgumentException("Invalid backdrop name");
+        if (!GlassSource.isValidName(name)) throw new IllegalArgumentException("Invalid backdrop name");
         return name;
     }
     private static void fields(JSONObject object, String... allowed) {

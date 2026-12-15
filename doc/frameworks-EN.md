@@ -70,11 +70,17 @@ generated Kotlin package name. Keep the legacy plugin out of this build.
 In uni-app x, create `FluvetroView(event.detail.element, json)` in the
 [native-view init handler](https://doc.dcloud.net.cn/uni-app-x/component/native-view.html).
 Call `configure(json)` for updates. In `onReady`, obtain a separate background
-element and create `FluvetroSource(element, name)`. The constructor throws if
-the [element has no Android View](https://doc.dcloud.net.cn/uni-app-x/api/dom/unielement.html).
-Call `setPresented(false)` when hidden and pass `true` on return. Call
-`destroy()` on both objects and discard references before replacement or
-unmount. The example targets Android Vapor. Read fields such as `kind` and
+element and create `FluvetroSource(element, name)`. Keep a separate native
+view for the background as in the example with `:flatten="false"`. If
+[`getAndroidView()`](https://doc.dcloud.net.cn/uni-app-x/api/dom/element.html)
+returns null, the plugin checks the same element on window layout changes
+and removes the listener once bound. An invalid name or no Activity to
+observe raises an error. If the element never gets a native view,
+`source.isBound()` stays false and controls remain `NOT_READY`. Check the
+control's status separately after binding. Call `setPresented(false)` when
+hidden and pass `true` on return. Call `destroy()` on both objects and discard
+references before replacement or unmount, including while waiting for a view.
+The example targets Android Vapor. Read fields such as `kind` and
 `index` directly from `event.detail`. In bytecode mode this object does
 not expose UTS methods such as `getString()`. Check other renderers separately.
 
@@ -84,14 +90,18 @@ Source and target must be visible, overlap and belong to the same Activity
 window. One source can serve multiple controls. Give each source a unique name
 in the window. Keep glass outside the background subtree. Missing or disjoint
 sources yield `NOT_READY`. Duplicate names, recursion, secure windows and
-unsupported content trigger fallback. The current source excludes WebView,
-SurfaceView and TextureView. See the [material contract](materials.md#background-ownership)
-for the full limits.
+unsupported content trigger fallback. Set `allowTextures` only when authorized
+to record a hardware TextureView. This does not enable WebView or SurfaceView
+recording. A native host can register a trusted `BackdropSource` with
+`new GlassSource(view, name, provider)` and refer to that name from the page.
+The provider owns the base fill, content authorization and frame signals.
+For example, a native host can publish settled frames with `SurfaceBackdrop`.
+Dispose of the controls and registration before closing the provider.
+See the [material contract](materials.md#background-ownership).
 
-Keep the native hierarchy small in long lists. Each admission check considers
-up to 96 views and returns `UNSUPPORTED` if it exceeds that limit. In React
-Native, consider a virtualized list or `removeClippedSubviews` on a suitable
-scroll container. Check that content and shadows stay visible during scrolling.
+Controls using the same source, base color and texture permission share layer
+inspection. Row count alone does not trigger fallback. Virtualize long lists
+where appropriate and check content and shadows while scrolling.
 
 Android handles View invalidation, scrolling and relative motion. If custom
 drawing changes pixels without invalidating its View, increment `revision`
@@ -114,6 +124,8 @@ the last valid configuration intact. An empty string clears the control in Uni.
 
 | Field | Meaning |
 | --- | --- |
+| `priority` | `low`, `normal` (default) or `high`. A held control takes precedence. |
+| `allowTextures` | Defaults to false. Opt in only for authorized, unprotected hardware textures. |
 | `source` | Required. Use 1–128 ASCII letters, digits, periods, underscores or hyphens. |
 | `dark`, `baseColor`, `fallbackColor` | Required. Effective dark appearance, color behind transparent background pixels, and the native fallback fill. |
 | `color`, `selectedColor` | Required colors for ordinary and selected content. |

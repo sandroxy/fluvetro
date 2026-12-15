@@ -1,22 +1,72 @@
 import View from 'android.view.View'
+import ViewTreeObserver from 'android.view.ViewTreeObserver'
 import GlassSource from 'com.sandrox.fluvetro.controls.GlassSource'
 import GlassControl from 'com.sandrox.fluvetro.controls.GlassControl'
 
-/** Register a materialized Android subtree after the owner has mounted it. */
-export class FluvetroSource {
-  private registration: GlassSource | null = null
+/** Vapor can signal page readiness before it materializes the Android subtree. */
+class BackdropMount implements ViewTreeObserver.OnGlobalLayoutListener {
+  private pending: UniElement | null
+  private name: string
+  private observer: ViewTreeObserver | null = null
+  registration: GlassSource | null = null
 
   constructor(element: UniElement, name: string) {
-    const source = element.getAndroidView<View>()
-    if (source == null) throw new Error('The backdrop element has no Android View')
-    this.registration = new GlassSource(source, name)
+    if (!GlassSource.isValidName(name)) throw new Error('Invalid backdrop name')
+    this.pending = element
+    this.name = name
+    this.bindIfAvailable()
+    if (this.registration == null) {
+      const activity = element.getAndroidActivity()
+      if (activity == null) throw new Error('The backdrop has no active Android Activity')
+      this.observer = activity.getWindow().getDecorView().getViewTreeObserver()
+      this.observer?.addOnGlobalLayoutListener(this)
+    }
   }
 
-  refresh() { this.registration?.invalidate() }
-  destroy() {
-    if (this.registration == null) return
+  private stopWaiting() {
+    const observer = this.observer
+    this.observer = null
+    if (observer != null && observer.isAlive()) observer.removeOnGlobalLayoutListener(this)
+  }
+
+  override onGlobalLayout() { this.bindIfAvailable() }
+
+  bindIfAvailable() {
+    const element = this.pending
+    if (element == null) return
+    const source = element.getAndroidView<View>()
+    if (source == null) return
+    this.pending = null
+    this.stopWaiting()
+    this.registration = new GlassSource(source, this.name)
+  }
+
+  close() {
+    // A listener already in the current layout dispatch may still run once.
+    this.pending = null
+    this.stopWaiting()
     this.registration?.close()
     this.registration = null
+  }
+}
+
+export class FluvetroSource {
+  private mount: BackdropMount | null = null
+
+  constructor(element: UniElement, name: string) {
+    this.mount = new BackdropMount(element, name)
+  }
+
+  /** Indicates a materialized source, independent of a control's rendering status. */
+  isBound(): boolean { return this.mount?.registration != null }
+  refresh() {
+    this.mount?.bindIfAvailable()
+    this.mount?.registration?.invalidate()
+  }
+  destroy() {
+    if (this.mount == null) return
+    this.mount?.close()
+    this.mount = null
     UTSAndroid.destroyInstance(this)
   }
 }

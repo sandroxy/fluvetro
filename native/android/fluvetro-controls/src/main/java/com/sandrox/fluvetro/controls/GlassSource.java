@@ -1,6 +1,7 @@
 package com.sandrox.fluvetro.controls;
 
 import android.view.View;
+import com.sandrox.fluvetro.BackdropSource;
 import java.util.Objects;
 
 /**
@@ -9,10 +10,25 @@ import java.util.Objects;
  */
 public final class GlassSource implements View.OnAttachStateChangeListener, AutoCloseable {
     final View source;
+    final BackdropSource provider;
     private final String name;
     private WindowBindings.Channel channel;
 
+    /** Validates the channel name before a framework schedules deferred registration. */
+    public static boolean isValidName(String name) {
+        return name != null && name.matches("[a-zA-Z0-9_.-]{1,128}");
+    }
+
     public GlassSource(View source, String name) {
+        this(source, name, null);
+    }
+
+    /**
+     * Names an optional native provider for framework controls in this window.
+     * The caller owns provider lifetime, content rights and invalidation.
+     */
+    public GlassSource(View source, String name, BackdropSource provider) {
+        this.provider = provider;
         this.source = Objects.requireNonNull(source, "source");
         this.name = ControlOptions.sourceName(name);
         source.addOnAttachStateChangeListener(this);

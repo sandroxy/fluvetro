@@ -74,7 +74,7 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
         if (json.equals(configuration) && next.selected == selected) return;
         boolean rebuild = options == null || next.items.length != options.items.length
             || !next.source.equals(options.source) || next.baseColor != options.baseColor
-            || next.allowVerticalScroll != options.allowVerticalScroll;
+            || next.allowVerticalScroll != options.allowVerticalScroll || next.allowTextures != options.allowTextures;
         if (rebuild) {
             unbind(); removeAllViews(); requiredHeight = 0; reflow = false;
             setOrientation(HORIZONTAL);
@@ -144,7 +144,7 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
     private void bind() {
         if (closed || options == null || material != null || !isAttachedToWindow()) return;
         WindowBindings root = WindowBindings.forView(this);
-        BackdropSource source = (target, invalidated) -> root.channel(options.source).connect(target, invalidated, options.baseColor);
+        BackdropSource source = (target, invalidated) -> root.channel(options.source).connect(target, invalidated, options.baseColor, options.allowTextures);
         if (options.selection()) {
             GlassSelection binding = new GlassSelection(this, root.session, source, options.appearance, options.items.length,
                 options.allowVerticalScroll, (canvas, index) -> ((Label) getChildAt(index)).drawLabel(canvas));
@@ -165,6 +165,7 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
         if (material != null) { material.close(); material = null; }
     }
     private void applyGeometry() {
+        material.setPriority(options.priority);
         if (options.radius < 0) material.useCapsuleShape();
         else material.setCornerRadius(options.radius * getResources().getDisplayMetrics().density);
     }

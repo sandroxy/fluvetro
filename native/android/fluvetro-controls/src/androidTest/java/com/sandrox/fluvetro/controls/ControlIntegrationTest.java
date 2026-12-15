@@ -2,6 +2,9 @@ package com.sandrox.fluvetro.controls;
 
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.view.TextureView;
 import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
@@ -14,6 +17,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
 import com.sandrox.fluvetro.GlassSession;
+import com.sandrox.fluvetro.RecordingBudget;
+import com.sandrox.fluvetro.SurfaceBackdrop;
 import com.sandrox.fluvetro.MaterialStatus;
 import java.util.Arrays;
 import java.util.Collections;
@@ -64,6 +69,10 @@ public final class ControlIntegrationTest {
     }
 
     @Test public void missingDuplicateReplacedAndReattachedSourcesHaveDistinctOutcomes() throws Exception {
+        assertTrue(GlassSource.isValidName("a.b_c-9"));
+        assertFalse(GlassSource.isValidName(null));
+        assertFalse(GlassSource.isValidName("invalid name"));
+        assertFalse(GlassSource.isValidName(""));
         GlassSource[] second = new GlassSource[1];
         main(() -> second[0] = new GlassSource(host.background, "scene"));
         await(() -> host.surface.status() == MaterialStatus.UNSUPPORTED && host.choices.status() == MaterialStatus.UNSUPPORTED);
@@ -84,6 +93,109 @@ public final class ControlIntegrationTest {
             host.surface = host.add(ACTION, 160, 54, 80);
             assertEquals(MaterialStatus.FAILED, host.surface.status());
         });
+    }
+
+    @Test public void textureSamplingIsAnExplicitPerControlChoice() throws Exception {
+        TextureView[] texture = new TextureView[1];
+        main(() -> {
+            texture[0] = new TextureView(host);
+            host.background.addView(texture[0], host.bounds(340, 300, 0, 0));
+        });
+        await(() -> texture[0].isAvailable() && host.surface.status() == MaterialStatus.UNSUPPORTED);
+        main(() -> {
+            Canvas canvas = texture[0].lockCanvas(null);
+            assertNotNull(canvas);
+            try { canvas.drawColor(Color.GREEN); }
+            finally { texture[0].unlockCanvasAndPost(canvas); }
+            host.surface.configure("{" + APPEARANCE + ",\"allowTextures\":true,\"priority\":\"high\"}");
+        });
+        await(() -> host.surface.status() == MaterialStatus.RENDERED
+            && host.choices.status() == MaterialStatus.UNSUPPORTED);
+        int[] image = pixels(host.surface);
+        int center = image[image.length / 2 + host.surface.getWidth() / 2];
+        assertTrue(Color.green(center) > Color.red(center));
+        main(() -> {
+            host.surface.configure(ACTION);
+            host.surface.configure("{" + APPEARANCE + ",\"priority\":\"highest\"}");
+            host.surface.configure("{" + APPEARANCE + ",\"allowTextures\":1}");
+            assertEquals(2, Collections.frequency(host.events, "error:-1:INVALID_CONFIGURATION"));
+            assertEquals("Action", host.surface.getContentDescription());
+        });
+        await(() -> host.surface.status() == MaterialStatus.UNSUPPORTED);
+        main(() -> host.background.removeView(texture[0]));
+        ready();
+    }
+
+    @Test public void waitingControlKeepsNativeClicksAndRecoversInTheSameWindow() throws Exception {
+        Object reservation = new Object();
+        main(() -> {
+            host.surface.setPresented(false);
+            RecordingBudget budget = WindowBindings.forView(host.root).session.budget();
+            assertTrue(budget.reserve(reservation, 200_000, budget.pixelLimit() - budget.pixels(), 400, 500));
+            host.surface.configure(ACTION.replace("\"label\"", "\"priority\":\"low\",\"label\""));
+            host.surface.setPresented(true);
+        });
+        await(() -> host.surface.status() == MaterialStatus.BUDGET_EXCEEDED);
+        main(() -> {
+            host.surface.performClick();
+            assertTrue(host.events.contains("press:-1:BUDGET_EXCEEDED"));
+            host.surface.configure(ACTION.replace("\"label\"", "\"priority\":\"high\",\"label\""));
+        });
+        await(() -> host.surface.status() == MaterialStatus.RENDERED
+            && host.choices.status() == MaterialStatus.BUDGET_EXCEEDED);
+        main(() -> WindowBindings.forView(host.root).session.budget().release(reservation));
+        ready();
+    }
+
+    @Test public void lateProviderFailureIsReportedWithoutLosingNativeInput() throws Exception {
+        main(() -> host.surface.configure(ACTION.replace("scene", "late")));
+        await(() -> host.surface.status() == MaterialStatus.NOT_READY);
+        main(() -> {
+            RuntimeException reason = new IllegalStateException("Provider was closed");
+            try (GlassSource source = new GlassSource(host.background, "late", (target, changed) -> {
+                throw reason;
+            })) {
+                source.invalidate();
+                GlassSession session = WindowBindings.forView(host.surface).session;
+                assertEquals(GlassSession.Failure.INITIALIZATION, session.failure());
+                assertSame(reason, session.failureCause());
+                assertEquals(MaterialStatus.FAILED, host.choices.status());
+                assertEquals(0L, session.budget().pixels());
+                host.surface.performClick();
+                assertTrue(host.events.contains("press:-1:FAILED"));
+            }
+        });
+    }
+
+    @Test public void namedNativeProviderCarriesAsyncPreparationThroughFrameworkBindings() throws Exception {
+        android.view.SurfaceView[] video = new android.view.SurfaceView[1];
+        SurfaceBackdrop[] feed = new SurfaceBackdrop[1];
+        GlassSource[] registration = new GlassSource[1];
+        main(() -> {
+            video[0] = new android.view.SurfaceView(host);
+            host.root.addView(video[0], 0, host.bounds(340, 300, 0, 0));
+            feed[0] = new SurfaceBackdrop(video[0], host.getWindow(), Color.WHITE);
+            registration[0] = new GlassSource(video[0], "settled", feed[0]);
+            host.surface.configure("{" + APPEARANCE.replace("scene", "settled") + "}");
+        });
+        try {
+            await(() -> video[0].getHolder().getSurface().isValid() && host.surface.status() == MaterialStatus.NOT_READY);
+            main(() -> {
+                Canvas canvas = video[0].getHolder().lockCanvas();
+                assertNotNull(canvas);
+                try { canvas.drawColor(Color.GREEN); }
+                finally { video[0].getHolder().unlockCanvasAndPost(canvas); }
+                feed[0].frameAvailable();
+            });
+            ready();
+            int[] image = pixels(host.surface);
+            int center = image[image.length / 2 + host.surface.getWidth() / 2];
+            assertTrue(Color.green(center) > Color.red(center));
+            main(() -> feed[0].beginUpdate());
+            await(() -> host.surface.status() == MaterialStatus.NOT_READY);
+        } finally {
+            main(() -> { registration[0].close(); feed[0].close(); });
+        }
     }
 
     @Test public void nativeInputCommitsOnceAndInvalidConfigurationIsAtomic() throws Exception {

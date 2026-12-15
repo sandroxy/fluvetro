@@ -12,6 +12,7 @@ import com.sandrox.fluvetro.ViewBackdrop;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 /** One failure domain per native root. Removing the last control must not unlock it. */
 final class WindowBindings {
@@ -52,14 +53,23 @@ final class WindowBindings {
         void remove(GlassSource source) { sources.remove(source); rebind(); prune(); }
         private void prune() { if (sources.isEmpty() && targets.isEmpty()) channels.remove(name); }
         private void rebind() {
-            for (Subscription target : targets) target.rebind();
+            // Registration can happen outside a material callback. Apply the
+            // same failure policy as an initial connection or a normal detach.
+            GlassSession.Failure stage = GlassSession.Failure.CLEANUP;
+            try {
+                for (Subscription target : targets) target.disconnect();
+                stage = GlassSession.Failure.INITIALIZATION;
+                for (Subscription target : targets) target.bind();
+            } catch (RuntimeException | LinkageError | OutOfMemoryError failure) {
+                session.fail(stage, failure);
+            }
         }
         void invalidate() {
             for (Subscription target : targets) target.invalidated.run();
         }
-        BackdropSource.Connection connect(View target, Runnable invalidated, int color) {
-            Subscription subscription = new Subscription(target, invalidated, color);
-            subscription.rebind();
+        BackdropSource.Connection connect(View target, Runnable invalidated, int color, boolean allowTextures) {
+            Subscription subscription = new Subscription(target, invalidated, color, allowTextures);
+            subscription.bind();
             targets.add(subscription);
             return subscription;
         }
@@ -68,20 +78,41 @@ final class WindowBindings {
             final View target;
             final Runnable invalidated;
             final int color;
+            final boolean allowTextures;
+            ViewBackdrop recording;
             BackdropSource.Connection connection;
             boolean closed;
 
-            Subscription(View target, Runnable invalidated, int color) {
+            Subscription(View target, Runnable invalidated, int color, boolean allowTextures) {
+                this.allowTextures = allowTextures;
                 this.target = target; this.invalidated = invalidated; this.color = color;
             }
 
-            void rebind() {
-                if (connection != null) { connection.close(); connection = null; }
+            void disconnect() {
+                recording = null;
+                BackdropSource.Connection previous = connection;
+                connection = null;
+                if (previous != null) previous.close();
+            }
+
+            void bind() {
                 if (sources.size() == 1) {
-                    View source = sources.get(0).source;
+                    GlassSource registration = sources.get(0);
                     Window window = windowOf(target);
-                    if (window != null && window.peekDecorView() == source.getRootView()) {
-                        connection = new ViewBackdrop(source, window, color).connect(target, invalidated);
+                    if (window != null && window.peekDecorView() == registration.source.getRootView()) {
+                        BackdropSource provider = registration.provider;
+                        if (provider == null) {
+                            // Share the frame's layer inventory, never target-relative geometry.
+                            for (Subscription other : targets) {
+                                if (other.recording != null && other.color == color && other.allowTextures == allowTextures) {
+                                    recording = other.recording;
+                                    break;
+                                }
+                            }
+                            if (recording == null) recording = new ViewBackdrop(registration.source, window, color, allowTextures);
+                            provider = recording;
+                        }
+                        connection = Objects.requireNonNull(provider.connect(target, invalidated), "backdrop connection");
                     }
                 }
                 invalidated.run();
@@ -91,6 +122,11 @@ final class WindowBindings {
                 if (closed || sources.isEmpty()) return BackdropSource.Availability.NOT_READY;
                 return connection == null ? BackdropSource.Availability.UNSUPPORTED : connection.availability();
             }
+            @Override public long bufferPixels() { return connection == null ? 0 : connection.bufferPixels(); }
+            @Override public BackdropSource.Availability prepare() {
+                return connection == null ? BackdropSource.Availability.NOT_READY : connection.prepare();
+            }
+            @Override public void releaseBuffer() { if (connection != null) connection.releaseBuffer(); }
             @Override public boolean updateGeometry() { return connection != null && connection.updateGeometry(); }
             @Override public void draw(Canvas canvas) {
                 if (connection == null) throw new IllegalStateException("No live source is bound");
@@ -99,7 +135,7 @@ final class WindowBindings {
             @Override public void close() {
                 if (closed) return;
                 closed = true; targets.remove(this); prune();
-                if (connection != null) { connection.close(); connection = null; }
+                disconnect();
             }
         }
     }

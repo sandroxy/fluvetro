@@ -1,6 +1,6 @@
 <template>
   <view class="page">
-    <view id="scene" class="scene">
+    <view id="scene" :flatten="false" class="scene">
       <view class="stripe" :style="{ backgroundColor: accent }" />
     </view>
     <native-view class="choices" @init="init" @glassevent="handle" />
@@ -15,7 +15,7 @@ let glass: FluvetroView | null = null
 let index = 0
 function options(): string {
   const props: UTSJSONObject = {
-    source: 'scene', baseColor: '#FFFFFF', dark: false, color: '#102040',
+    source: 'scene', priority: 'high', baseColor: '#FFFFFF', dark: false, color: '#102040',
     selectedColor: '#005BCD', fallbackColor: '#DDDDDD',
     items: ['One', 'Two', 'Three'], selected: index
   }
