@@ -25,8 +25,8 @@ effective appearance, actions and navigation.
 The minimum Android API is 23. Enhancement requires API 33+, hardware
 acceleration and a valid background source. `ViewBackdrop` supports ordinary Views
 and opt-in hardware TextureViews in one window. Its exclusions, geometry and resource
-boundaries are defined in the [material contract](doc/materials.md). It does not
-automatically obtain WebView or independently composed surface backgrounds.
+boundaries are defined in the [material contract](doc/materials.md). A producer
+can explicitly publish settled SurfaceView frames for asynchronous local sampling.
 
 Android integrations include native Views, React Native, classic uni-app
 components (legacy and UTS for `app-nvue`), and uni-app x `native-view`.

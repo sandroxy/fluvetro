@@ -81,6 +81,15 @@ constructor excludes textures. Missing buffers and a zero first timestamp
 use native fallback. Check live updates, overlap and resumption in the target
 map or video component. This path excludes SurfaceViews, WebViews and secure windows.
 
+For an independently composed SurfaceView that you own and can sample, API 33+
+also supports `new SurfaceBackdrop(surfaceView, window, backgroundColor)`.
+Only use it when you can announce settled frames. Call `beginUpdate()` before
+motion or content changes and `frameAvailable()` after queuing a stable frame,
+including after creation, resizing or resumption. Controls draw their native
+fallback while waiting. Multiple controls can share the source, each copying
+only its own region. Close controls before closing the source. Prefer the
+texture path for live video or continuous motion.
+
 `GlassLayout` forwards lifecycle events and uses normal FrameLayout child layout.
 Content is tinted with `GlassAppearance.contentColor`. Its default shape is a
 capsule; equal width and height produce a circle. Use

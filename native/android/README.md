@@ -69,6 +69,12 @@ surface.setOnClickListener(view -> runApplicationAction());
 纹理未就绪时使用原生绘制。请在目标地图或视频组件中检查连续更新、遮挡与恢复。
 独立 SurfaceView、WebView 和受保护窗口不适用此路径。
 
+对于受你控制、已取得取景许可的独立 SurfaceView，可在 API 33 及以上使用
+`new SurfaceBackdrop(surfaceView, window, backgroundColor)`。仅适用于能够明确通知画面变化的静止场景。
+每次开始更新或移动前调用 `beginUpdate()`，稳定帧送入表面后调用 `frameAvailable()`。
+创建、尺寸变化和恢复后也要发布新的稳定帧。异步等待时使用原生绘制。控件可共用来源，
+每个控件只复制自己的局部区域。先关闭控件，最后关闭来源。持续视频和拖动中的实时折射请使用纹理路径。
+
 `GlassLayout` 已转发材质生命周期，提供普通 FrameLayout 的原生内容布局。内容使用
 `GlassAppearance.contentColor` 着色。默认形状为胶囊；宽高相同得到圆形。
 `surface.material().setCornerRadius(radiusPixels)` 设置统一圆角矩形，参数是实际像素。

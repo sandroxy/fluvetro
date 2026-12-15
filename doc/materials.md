@@ -81,6 +81,23 @@ listener. No bitmap readback or permanent frame loop is installed. Hosts must
 authorize the content and verify that the producer propagates frame updates.
 Use explicit source invalidation when the producer does not invalidate its View.
 
+For an explicitly owned SurfaceView, `SurfaceBackdrop` accepts producer
+notifications on the main thread and reads a padded local rectangle with
+PixelCopy. Only a fully covered visible target on a same-window, aligned,
+unprotected, one-to-one surface is eligible. Sibling decorations are excluded.
+The producer must announce movement or replacement before pixels change.
+Until another stable buffer is published, ordinary drawing stays active.
+At most one copy per connected target runs at a time. Late results are dropped
+on a generation or geometry change, release, loss of access or close. Timeout
+or missing data waits for a new signal. Other PixelCopy errors disable that
+sample. A new publication or changed region allows a new attempt.
+
+Custom asynchronous sources can reserve a staging bitmap with
+`Connection.bufferPixels()`. Validate geometry in `availability()` before
+allocation, start or reuse an admitted sample in `prepare()`, then invalidate
+on completion. Return READY from preparation only for a drawable sample.
+`releaseBuffer()` must retire outstanding results as well as displayed buffers.
+
 No source installs a constant frame loop, default full-screen bitmap cache or
 bridge-driven per-frame animation. A custom source must declare unavailable and
 unsupported cases honestly; a static image must not masquerade as a live source.

@@ -13,7 +13,12 @@ final class GlassGeometry {
 
     static boolean reserve(RecordingBudget budget, Object owner, int width, int height, float density,
                            int choices, int marginX, int marginY) {
-        if (width <= 0 || height <= 0 || Float.isNaN(density) || Float.isInfinite(density) || density <= 0
+        return reserve(budget, owner, width, height, density, choices, marginX, marginY, 0);
+    }
+
+    static boolean reserve(RecordingBudget budget, Object owner, int width, int height, float density,
+                           int choices, int marginX, int marginY, long buffer) {
+        if (buffer < 0 || buffer > RecordingBudget.MAX_NODE_PIXELS || width <= 0 || height <= 0 || Float.isNaN(density) || Float.isInfinite(density) || density <= 0
             || (choices != 0 && choices < 2) || width > RecordingBudget.MAX_EDGE || height > RecordingBudget.MAX_EDGE
             || height <= 8 * density || width <= 8 * density || marginX < 0 || marginY < 0) return false;
         double inkHeight = height - 8 * density;
@@ -36,7 +41,7 @@ final class GlassGeometry {
                 + surface((width - 8 * density) / choices, inkHeight, density, 0)
                 + area((width - 8 * density) / choices, inkHeight); // lens inner shadow
         }
-        return budget.reserve(owner, largest, required, edgeWidth, edgeHeight);
+        return budget.reserve(owner, Math.max(largest, buffer), required + buffer, edgeWidth, edgeHeight);
     }
 
     private static long area(double width, double height) { return (long) Math.ceil(width) * (long) Math.ceil(height); }

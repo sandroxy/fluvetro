@@ -44,7 +44,7 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
     private float cornerRadius = -1, nativeElevation;
     private long sourceVersion, inkVersion, frameTime;
     private boolean materialVisible = true, registered, capturing, ready, posted, closed, opticalElevation;
-    private boolean temporarilyDetached, restoreAfterTemporaryDetach;
+    private boolean temporarilyDetached, restoreAfterTemporaryDetach, waitingForSource;
     private MaterialStatus lastStatus = MaterialStatus.NOT_READY;
     MaterialOverflow overflow;
     Renderer renderer;
@@ -96,6 +96,7 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
     private void allocationChanged() {
         if (!registered || closed) return;
         if (!allocation.granted) {
+            dropBuffer();
             releaseRenderer();
             lastStatus = MaterialStatus.BUDGET_EXCEEDED;
         }
@@ -211,6 +212,7 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
         if (capturing) throw new IllegalStateException("A backdrop or content callback recursively drew its own material");
         if (restoreAfterTemporaryDetach) { restoreAfterTemporaryDetach = false; temporarilyDetached = false; updateRegistration(); }
         boolean rendered = false;
+        waitingForSource = false;
         MaterialStatus outcome = MaterialStatus.NOT_READY;
         int save = canvas.save();
         try {
@@ -226,7 +228,11 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
         ready = rendered;
         updateElevation(rendered);
         if (rendered) drawFocus(canvas);
-        else if (outcome == MaterialStatus.BUDGET_EXCEEDED && !allocation.granted) releaseRenderer();
+        else if (waitingForSource) releaseRenderer();
+        else if (outcome == MaterialStatus.BUDGET_EXCEEDED && !allocation.granted) {
+            dropBuffer();
+            releaseRenderer();
+        }
         else release();
         lastStatus = rendered ? MaterialStatus.RENDERED : outcome;
         return rendered;
@@ -247,8 +253,13 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
             ? MaterialStatus.UNSUPPORTED : MaterialStatus.NOT_READY;
         prepareMargins();
         session.budget().rank(allocation, allocation.priority, ready && held());
-        return GlassGeometry.reserve(session.budget(), allocation, getWidth(), getHeight(), density, choiceCount(), marginX, marginY)
-            ? MaterialStatus.RENDERED : MaterialStatus.BUDGET_EXCEEDED;
+        if (!GlassGeometry.reserve(session.budget(), allocation, getWidth(), getHeight(), density,
+            choiceCount(), marginX, marginY, connection.bufferPixels())) return MaterialStatus.BUDGET_EXCEEDED;
+        BackdropSource.Availability prepared = connection.prepare();
+        if (prepared == BackdropSource.Availability.READY) return MaterialStatus.RENDERED;
+        if (prepared == BackdropSource.Availability.UNSUPPORTED) return MaterialStatus.UNSUPPORTED;
+        waitingForSource = true;
+        return MaterialStatus.NOT_READY;
     }
 
     void prepareMargins() { marginX = marginY = 0; }
@@ -308,8 +319,15 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
         if (posted) Choreographer.getInstance().removeFrameCallback(this);
         posted = false; frameTime = 0; interrupted(); motion.stop();
     }
+    private void dropBuffer() {
+        if (connection == null) return;
+        try { connection.releaseBuffer(); }
+        catch (RuntimeException | LinkageError | OutOfMemoryError unavailable) { session.fail(GlassSession.Failure.CLEANUP, unavailable); }
+    }
+
     @Override public final void release() {
         session.budget().release(allocation);
+        dropBuffer();
         releaseRenderer();
     }
 

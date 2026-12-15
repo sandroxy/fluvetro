@@ -16,7 +16,7 @@ Fluvetro 是面向 Android 的原生液态玻璃材质与交互库，视觉与�
 
 最低 Android API 23，增强效果需要 API 33 及以上、硬件加速和有效背景来源。
 `ViewBackdrop` 支持同一窗口内的普通 View，也可显式允许硬件 TextureView。排除条件、几何与资源边界见
-[材质契约](doc/materials.md)。它不自动取得 WebView 或独立合成表面的背景。
+[材质契约](doc/materials.md)。由宿主管理的独立 SurfaceView 支持显式发布稳定帧和局部异步取景。
 
 Android 接入方式包括原生 View、React Native、经典 uni-app 的 legacy 与 UTS 原生组件，
 以及 uni-app x 的 `native-view`。经典组件用于 `app-nvue` 页面。普通 `app-vue` 页面的

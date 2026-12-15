@@ -62,6 +62,16 @@ public final class ViewBackdrop implements BackdropSource {
         return lease;
     }
 
+    static boolean aligned(View start, Window window, boolean recordingSource) {
+        for (View view = start; view != null; view = view.getParent() instanceof View ? (View) view.getParent() : null) {
+            if (view.getAlpha() != 1 || view.getScaleX() != 1 || view.getScaleY() != 1
+                || view.getRotation() != 0 || view.getRotationX() != 0 || view.getRotationY() != 0
+                || view.getLayerType() == View.LAYER_TYPE_SOFTWARE
+                || (recordingSource && view != window.peekDecorView() && view.getClipToOutline())) return false;
+        }
+        return true;
+    }
+
     private final class Lease implements Connection {
         private final View target;
         private final Runnable invalidated;
@@ -87,7 +97,7 @@ public final class ViewBackdrop implements BackdropSource {
             if ((window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0
                 || source.getWindowToken() != target.getWindowToken()
                 || source.getRootView() != target.getRootView() || source.getRootView() != window.peekDecorView()
-                || !aligned(source, true) || !aligned(target, false)) return Availability.UNSUPPORTED;
+                || !aligned(source, window, true) || !aligned(target, window, false)) return Availability.UNSUPPORTED;
             for (View ancestor = target; ancestor != null; ancestor = ancestor.getParent() instanceof View ? (View) ancestor.getParent() : null) {
                 if (ancestor == source) return Availability.UNSUPPORTED;
             }
@@ -101,7 +111,7 @@ public final class ViewBackdrop implements BackdropSource {
             for (int i = 0; i < layers.size(); i++) {
                 View layer = layers.get(i);
                 if (!visibleOnScreen(layer, bounds) || !Rect.intersects(region, bounds)) continue;
-                if (!allowTextures || Build.VERSION.SDK_INT < 33 || !(layer instanceof TextureView) || !aligned(layer, true)
+                if (!allowTextures || Build.VERSION.SDK_INT < 33 || !(layer instanceof TextureView) || !aligned(layer, window, true)
                     || !layer.isHardwareAccelerated()) return Availability.UNSUPPORTED;
                 TextureView texture = (TextureView) layer;
                 textures.add(texture);
@@ -117,18 +127,6 @@ public final class ViewBackdrop implements BackdropSource {
                 }
             }
             return result;
-        }
-
-        private boolean aligned(View start, boolean recordingSource) {
-            for (View view = start; view != null; view = view.getParent() instanceof View ? (View) view.getParent() : null) {
-                if (view.getAlpha() != 1 || view.getScaleX() != 1 || view.getScaleY() != 1
-                    || view.getRotation() != 0 || view.getRotationX() != 0 || view.getRotationY() != 0
-                    || view.getLayerType() == View.LAYER_TYPE_SOFTWARE
-                    // The shared window outline clips the final composition; it
-                    // is not an outline of the source subtree being recorded.
-                    || (recordingSource && view != window.peekDecorView() && view.getClipToOutline())) return false;
-            }
-            return true;
         }
 
         private boolean visibleSource() {
@@ -174,7 +172,7 @@ public final class ViewBackdrop implements BackdropSource {
             content.observe(target);
             source.getLocationOnScreen(origin); target.getLocationOnScreen(position);
             boolean shown = source.isAttachedToWindow() && source.isShown() && visibleSource();
-            boolean canSample = aligned(source, true), canDraw = aligned(target, false);
+            boolean canSample = aligned(source, window, true), canDraw = aligned(target, window, false);
             boolean protectedWindow = (window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0;
             if (!shown) sourceVisible.setEmpty();
             boolean changed = sourceX != origin[0] || sourceY != origin[1] || targetX != position[0] || targetY != position[1]

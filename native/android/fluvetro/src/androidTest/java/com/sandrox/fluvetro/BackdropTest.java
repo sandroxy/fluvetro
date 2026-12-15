@@ -4,6 +4,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.SurfaceTexture;
 import android.view.TextureView;
+import android.view.SurfaceView;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -53,6 +54,75 @@ public final class BackdropTest {
         } finally { finish(host); }
     }
 
+    @Test public void surfaceCopyIsLocalAndRetiresOnMotionAndClose() throws Exception {
+        MaterialTestActivity host = start();
+        SurfaceView[] surface = new SurfaceView[1];
+        SurfaceBackdrop[] source = new SurfaceBackdrop[1];
+        GlassLayout[] button = new GlassLayout[1];
+        try {
+            awaitReady(host);
+            main(() -> {
+                host.root.removeAllViews();
+                surface[0] = new SurfaceView(host);
+                host.root.addView(surface[0], new FrameLayout.LayoutParams(-1, host.dp(280)));
+                View cover = new View(host); cover.setBackgroundColor(Color.BLACK);
+                host.root.addView(cover, new FrameLayout.LayoutParams(-1, -1));
+                source[0] = new SurfaceBackdrop(surface[0], host.getWindow(), Color.BLACK);
+                button[0] = glass(host, source[0], 15);
+            });
+            await(() -> surface[0].getHolder().getSurface().isValid() && surface[0].getWidth() > 0);
+            main(() -> {
+                assertFalse(button[0].material().isMaterialReady());
+                Canvas frame = surface[0].getHolder().lockCanvas();
+                assertNotNull(frame);
+                try {
+                    frame.drawColor(Color.RED);
+                    frame.clipRect(frame.getWidth() / 2, 0, frame.getWidth(), frame.getHeight());
+                    frame.drawColor(Color.GREEN);
+                } finally { surface[0].getHolder().unlockCanvasAndPost(frame); }
+                source[0].frameAvailable();
+            });
+            await(() -> button[0].material().isMaterialReady());
+            frame(host.root);
+            assertCenter(host, button[0], Color.RED);
+            main(() -> button[0].setTranslationX(host.dp(180)));
+            frame(host.root);
+            await(() -> button[0].material().isMaterialReady());
+            frame(host.root);
+            assertCenter(host, button[0], Color.GREEN);
+            main(() -> {
+                BackdropSource.Connection pending = source[0].connect(button[0], () -> { });
+                try {
+                    assertEquals(BackdropSource.Availability.READY, pending.availability());
+                    assertTrue(pending.bufferPixels() > 0);
+                    assertTrue(pending.bufferPixels() < (long) surface[0].getWidth() * surface[0].getHeight());
+                    assertEquals(BackdropSource.Availability.NOT_READY, pending.prepare());
+                    source[0].beginUpdate();
+                } finally { pending.close(); }
+            });
+            await(() -> button[0].material().status() == MaterialStatus.NOT_READY);
+            main(() -> {
+                assertEquals(0, host.session.budget().pixels());
+                source[0].frameAvailable();
+            });
+            await(() -> button[0].material().isMaterialReady());
+            main(() -> source[0].close());
+            await(() -> !button[0].material().isMaterialReady());
+            main(() -> assertNull(host.session.failure()));
+        } finally {
+            main(() -> { if (source[0] != null) source[0].close(); });
+            finish(host);
+        }
+    }
+
+    private static void assertCenter(MaterialTestActivity host, GlassLayout button, int color) throws Exception {
+        int[] image = pixels(host, button);
+        int center = image[image.length / 2 + button.getWidth() / 2];
+        int delta = Color.red(center) - Color.green(center);
+        assertTrue("Wrong sampled pixels " + Integer.toHexString(center),
+            color == Color.RED ? delta > 60 : delta < -60);
+    }
+
     @Test public void aHardwareTextureChangesBothLensesWithoutReplacingItsListener() throws Exception {
         MaterialTestActivity host = start();
         TextureView[] texture = new TextureView[1];
@@ -100,13 +170,7 @@ public final class BackdropTest {
                 await(() -> frames[0] > previous[0] && buttons[0].material().isMaterialReady()
                     && buttons[1].material().isMaterialReady());
                 frame(host.root);
-                for (GlassLayout button : buttons) {
-                    int[] image = pixels(host, button);
-                    int center = image[image.length / 2 + button.getWidth() / 2];
-                    int delta = Color.red(center) - Color.green(center);
-                    assertTrue("Wrong texture pixels " + Integer.toHexString(center),
-                        color == Color.RED ? delta > 60 : delta < -60);
-                }
+                for (GlassLayout button : buttons) assertCenter(host, button, color);
             }
             main(() -> {
                 assertSame(listener, texture[0].getSurfaceTextureListener());
