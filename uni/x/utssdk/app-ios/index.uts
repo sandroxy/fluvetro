@@ -1,0 +1,23 @@
+import { GlassBinding } from 'Fluvetro'
+
+/** UIKit composites the views behind this element, without an Android source registration. */
+export class FluvetroView {
+  private control: GlassBinding | null = null
+
+  constructor(element: UniNativeViewElement, configuration: string) {
+    const view = new GlassBinding((kind: string, index: Int, status: string, message: string, height: Int) => {
+      const detail: UTSJSONObject = { kind, index, status, message, height }
+      element.dispatchEvent(new UniNativeViewEvent('glassevent', detail))
+    })
+    this.control = view
+    element.bindIOSView(view.view)
+    view.configure(configuration)
+  }
+
+  configure(configuration: string) { this.control?.configure(configuration) }
+  setPresented(visible: boolean) { this.control?.setPresented(visible) }
+  destroy() {
+    this.control?.close()
+    this.control = null
+  }
+}

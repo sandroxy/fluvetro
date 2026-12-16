@@ -5,4 +5,4 @@ interface NativeProps extends ViewProps {
   revision?: CodegenTypes.Int32;
 }
 
-export default codegenNativeComponent<NativeProps>('FluvetroSource');
+export default codegenNativeComponent<NativeProps>('FluvetroSource', {excludedPlatforms: ['iOS']});

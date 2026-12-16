@@ -1,16 +1,17 @@
-# 在 Android 框架页面使用 Fluvetro
+# 在 React Native 和 Uni 中使用 Fluvetro
 
 [English](frameworks-EN.md)
 
-React Native 和 Uni 共用 `fluvetro-controls`。它使用原生 `GlassSurface` 和 `GlassSelection`，
-在 Android 上处理取景、折射、按压、拖动和弹簧。页面传入配置并接收离散事件。
-安装 JDK 17 和 Android SDK 36 后，在仓库根目录执行对应命令。制品供本地使用。
+Android 适配器共用原生 `fluvetro-controls`，iOS 适配器共用 [UIKit 控件](../native/ios/README.md)。
+宿主传入配置并接收离散事件。材质、按压、选择预览与回弹由对应的原生实现处理。
+下列命令在仓库根目录执行，需要 JDK 17 和 Android SDK 36。构建 iOS 还需要 macOS、
+Xcode 26 及以上版本和 CocoaPods。制品供本地使用。
 
 ## React Native
 
 以下接入方式适用于 React Native 0.81、React 19 和 React Native Gradle 插件。
 Android 工程的 `minSdk` 至少为 24。API 24 至 32 使用原生回退。
-Fabric 与 Paper 共用组件注册和 Codegen 定义。
+iOS 最低为 15.1。两端的 Fabric 和 Paper 使用相同的 JS 接口。
 
 ```sh
 native/android/gradlew -p native/android prepareReactNative
@@ -20,11 +21,14 @@ npm pack ./native/android/build/react-native --ignore-scripts --pack-destination
 在应用中用包管理器安装生成的 `sandrox-fluvetro-*.tgz`。按 [Android 指南](../native/android/README.md#本地依赖)
 把 `native/android/build/repository` 加入宿主依赖仓库。启用自动链接，重新构建 Android 应用。
 npm 包包含 TypeScript、Codegen 声明和 Android 适配源码，Gradle 按包版本解析两个 AAR。
-只更新 JS 包不能更换已安装的原生代码。
+iOS 包内有 podspec、桥接代码和同一份 Swift 原生源码。启用自动链接，在宿主的 `ios` 目录执行
+`pod install`，使用生成的 workspace 构建。不要再单独链接 Fluvetro Swift Package。
+切换架构后重新安装 Pods 并重建应用。只更新 JS 包不能更换已安装的原生代码。
 
 [React Native 示例](../react-native/example/GlassExample.tsx)把背景子树放进
 `GlassBackdrop`，把 `GlassView` 放在它的兄弟位置。用 `options` 传对象，`onGlassEvent`
 接收下表中的事件。示例演示了选择回写和随文字增高。
+iOS 上 `GlassBackdrop` 只是布局容器，UIKit 直接使用控件后方的画面。
 切换到不可见但仍挂载的页面时设置 `active: false`，返回时恢复。
 
 ## 经典 uni-app 与 uni-app x
@@ -38,17 +42,25 @@ native/android/gradlew -p native/android prepareUniUts
 native/android/gradlew -p native/android prepareUniX
 ```
 
+上面的命令只包含 Android。构建双端包时，在选定命令后追加 `-PiosSdk=iphoneos`。
+`legacy` 还需追加 `-PclassicIosSdk=/path/to/classic/ios`，该目录应包含
+`SDK/inc` 和 `SDK/Libs/DCUniBase.framework`。产物包含匹配当前 Xcode 的 arm64 动态框架。
+交叉编译模拟器框架可改用 `-PiosSdk=iphonesimulator`。对应 5.26 离线 SDK，
+经典模式为 x86_64，Vapor 为 arm64。还需匹配宿主和运行时支持的架构。切换目的地后重新生成并替换插件。
+将 `Fluvetro.framework` 嵌入应用并参与签名。经典工程最低 iOS 13，Vapor 示例使用 iOS 15。
+
 输出目录为 `native/android/build/uni/<模式>/Sandrox-Fluvetro`。示例使用 HBuilderX 5.26、
-Vue 3 和对应 Android SDK。可将页面复制到宿主的 `pages`，在 `pages.json` 注册不带后缀的路径。
+Vue 3 和对应平台的离线 SDK。可将页面复制到宿主的 `pages`，在 `pages.json` 注册不带后缀的路径。
 
 | 模式 | 安装与页面入口 |
 | --- | --- |
 | `legacy` | `classicSdk` 指向包含 `SDK/libs/uniapp-v8-release.aar` 的目录。将插件目录放到 `nativeplugins/`，在清单中选择本地原生插件，使用 [nvue 页面](../uni/examples/GlassPage.nvue)。 |
-| `uts` | 将插件目录放到 `uni_modules/`。使用同一份 [nvue 页面](../uni/examples/GlassPage.nvue)，由 UTS 兼容模式注册两个组件。 |
+| `uts` | 将插件目录放到 `uni_modules/`。使用同一份 [nvue 页面](../uni/examples/GlassPage.nvue)，由 UTS 兼容模式注册组件。 |
 | `x` | 将插件目录放到 `uni_modules/`。参考 [uvue 页面](../uni/examples/GlassPage.uvue)在 `native-view` 上绑定原生控件。 |
 
-经典两种方式都将 `fluvetro-source` 作为单独背景容器的直接子项，确保该容器保留原生 View。
+Android 上经典两种方式都将 `fluvetro-source` 作为单独背景容器的直接子项，确保该容器保留原生 View。
 `fluvetro-view` 的 `configuration` 接收完整 JSON 字符串，`@glassevent` 从 `event.detail` 取值。
+iOS 经典页面仅挂载 `fluvetro-view`，参照示例用平台条件排除 `fluvetro-source`。
 普通 `app-vue` 页面无法用这条路径读取 WebView 的实时像素。
 
 手动集成经典 UTS 离线工程时，查看本次编译输出中
@@ -61,19 +73,24 @@ Vapor 使用下述 `native-view` 入口。请独立安装 `x` 目录，避免把
 
 uni-app x 在 [native-view 的 init](https://doc.dcloud.net.cn/uni-app-x/component/native-view.html)
 中创建 `FluvetroView(event.detail.element, json)`，之后调用 `configure(json)`。
-在 `onReady` 拿到独立背景元素后创建 `FluvetroSource(element, name)`。
+iOS 由插件调用 `bindIOSView`。用 `APP-ANDROID` 限定 `FluvetroSource` 的导入、创建和释放。
+Android 在 `onReady` 拿到独立背景元素后创建 `FluvetroSource(element, name)`。
 为背景保留独立的原生 View，示例使用 `:flatten="false"`。若此时
 [`getAndroidView()`](https://doc.dcloud.net.cn/uni-app-x/api/dom/element.html) 仍为空，
 插件会在窗口发生布局时重新检查该元素，成功后立即移除监听。无效名称和等待时缺失 Activity 会报错。
 若元素始终没有原生 View，`source.isBound()` 返回 false，控件保持 `NOT_READY`。
 成功绑定后仍需看控件的绘制状态。隐藏时调用 `setPresented(false)`，恢复时传 `true`。
-替换或卸载前分别调用两个对象的 `destroy()` 并丢弃引用，等待绑定时也要这样做。
-示例面向 Android Vapor。按示例从 `event.detail` 直接读取 `kind`、`index` 等字段。
+替换或卸载前调用各自已创建对象的 `destroy()` 并丢弃引用，等待绑定时也要这样做。
+示例面向 Vapor。若要让阴影和按压放大超出边界，给 `native-view` 和允许溢出的父容器设置
+`overflow: visible`，避免在矩形边缘裁切。按示例从 `event.detail` 直接读取 `kind`、`index` 等字段。
 在字节码渲染模式下，回调对象没有 `getString()` 等 UTS 方法。其他页面渲染器需要单独检查。
 
 ## 背景与布局
 
-背景与控件必须在同一 Activity 窗口可见且相交。一个源可服务多个控件，源名称在窗口内唯一。
+iOS 根据视图层级合成，玻璃应位于可见背景之上。两端的框架配置都校验 `source`、
+`baseColor`、`priority` 和 `allowTextures` 的格式，只有 Android 使用它们管理取景。
+
+Android 背景与控件必须在同一 Activity 窗口可见且相交。一个源可服务多个控件，源名称在窗口内唯一。
 背景不能包含玻璃。源缺失或不相交时返回 `NOT_READY`，源重名、递归、受保护窗口或
 不支持的内容会回退。拥有取景权限时可通过 `allowTextures` 允许背景中的硬件 TextureView。
 这项设置不会让普通 WebView 或 SurfaceView 变成可录制的 View。
@@ -92,7 +109,23 @@ uni-app x 在 [native-view 的 init](https://doc.dcloud.net.cn/uni-app-x/compone
 给控件明确的宽高。控件自行管理内容内边距，额外间距放在外层，字号变化时按
 `layout` 事件调整高度。父容器为放大和阴影留出空间，保留正确的滚动裁剪。布局边缘取整、
 裁剪和实际背景像素都会影响对照结果。控件负责绘制内容与背景，避免在控件上叠加框架背景、
-边框、缩放、额外点击层或手势动画。需要自定义绘制任意内容时使用原生绑定。
+边框、缩放、额外点击层或手势动画。
+
+### 自定义内容
+
+省略 `items` 和 `label` 可得到没有原生点击行为的玻璃。RN 使用 `GlassSurface` 包裹图片、
+文字或按钮。传入与 `GlassView` 相同的基础配置和回调，外层 View 的布局决定材质尺寸。
+
+```tsx
+<GlassSurface options={{...base, radius: 18, bodyTint: '#8FF5F6FA'}}
+  style={{width: 264, height: 92, padding: 20}} onGlassEvent={handle}>
+  <Pressable onPress={open}><Text>Open</Text></Pressable>
+</GlassSurface>
+```
+
+Uni 在同一个定位容器中先放普通玻璃，再放同位置、同尺寸的内容层。nvue 使用
+`fluvetro-view`，uvue 使用 `native-view`。内容作为兄弟节点保留在框架中，不放进原生控件。
+由宿主为这些子项管理焦点、点击、禁用和裁剪。为选择器或原生按钮保留原生触摸区域。
 
 ## 配置
 
@@ -101,12 +134,13 @@ uni-app x 在 [native-view 的 init](https://doc.dcloud.net.cn/uni-app-x/compone
 
 | 字段 | 含义 |
 | --- | --- |
+| `bodyTint` | 可选，覆盖材质表层的颜色和透明度。省略时按有效外观使用默认值。回退时使用 `fallbackColor`。 |
 | `priority` | `low`、`normal`（默认）、`high`。额度紧张时优先保障按住的控件，再按优先级分配。 |
 | `allowTextures` | 默认 false。仅在允许录制未受保护的硬件 TextureView 时开启。 |
 | `source` | 必填，长度 1 至 128，仅英文字母、数字、点、下划线和短横线。 |
 | `dark`、`baseColor`、`fallbackColor` | 必填，分别为当前有效外观是否为深色、透明背景后的底色、普通绘制的回退色。 |
 | `color`、`selectedColor` | 必填，分别为普通内容和选中内容的颜色。 |
-| `radius`、`textSize` | 圆角 0 至 4096 dp，默认取短边一半。字号 1 至 256 sp，默认 14。 |
+| `radius`、`textSize` | 圆角 0 至 4096 dp，默认取短边一半。字号 1 至 256 sp，默认 14。iOS 两者均用点，文字跟随动态字体。 |
 | `enabled`、`active` | 默认均为 true。分别表示允许操作和页面处于活动状态。关闭任一项都会停用增强与输入。页面显隐由宿主控制。 |
 | `label`、`clickable` | 省略标签得到空表面。有标签时默认可点击，传 false 仅显示内容。 |
 | `items`、`selected` | 2 至 32 项和从 0 开始的有效选中下标。与 `label`、`clickable` 互斥。 |
@@ -115,7 +149,8 @@ uni-app x 在 [native-view 的 init](https://doc.dcloud.net.cn/uni-app-x/compone
 标签可以是非空字符串或 `{"text":"Open","enabled":true,"icon":"ic_open"}`。文字最多
 1024 个 UTF-16 单元。可选图标使用应用自有、具有固有尺寸的 Android drawable 名称。
 开启资源压缩时用 `tools:keep` 保留动态引用的资源。整份配置最多 32768 个 UTF-16 单元。
-将某一项的 `enabled` 设为 false 可禁用该项。文字和图标按 Android 主题的
+将某一项的 `enabled` 设为 false 可禁用该项。iOS 图标使用宿主图片资源名或 `system:star.fill` 这样的系统符号名。按平台选择可用的名称。
+Android 文字和图标按主题的
 `disabledAlpha` 降低不透明度，缺省时使用原值的 50%。选择器的其他项仍可操作。
 
 ## 事件与回退
@@ -124,14 +159,17 @@ uni-app x 在 [native-view 的 init](https://doc.dcloud.net.cn/uni-app-x/compone
 
 - `press` 来自原生按钮的点击。选择器在提交到不同项时发送一次 `change`。
   原生先更新，页面应将 `index` 写回下一份配置。预览和取消不会提交。
-- `layout` 通过 `height` 报告最小内容高度，单位为 dp。宿主应换算为页面布局单位并给足高度。
+- `layout` 通过 `height` 报告最小内容高度，Android 单位为 dp，iOS 单位为点。宿主应换算为页面布局单位并给足高度。
   等宽槽位容纳不下时，选择器改用纵向原生布局并报告 `UNSUPPORTED`。示例中的固定尺寸仅适合示例文字。
 - `error` 用 `INVALID_CONFIGURATION` 和 `message` 说明配置问题。
-- `status` 通知绘制状态变化。只有 `RENDERED` 代表画出了增强效果。其他结果包括
+- `status` 通知绘制状态变化。`RENDERED` 表示正在使用增强效果。其他结果包括
   `NOT_READY`、`DISABLED`、`UNSUPPORTED`、`BUDGET_EXCEEDED`、`POLICY_RESTRICTED` 和 `FAILED`。
   清空仍挂载的控件后，状态变为 `NOT_READY`，下标为 -1。异步通知只报告最新的状态变化。
   重复清空不会重复通知，卸载会取消待发通知。
 
-增强绘制要求 API 33 及以上和硬件加速。不可用时保留原生内容和可用的点击操作。
+iOS 26 及以上由 UIKit 提供液态玻璃。`RENDERED` 表示非空表面已挂载系统效果，无法据此确认 GPU 帧完成。
+低版本显示系统材质并报告 `UNSUPPORTED`。启用降低透明度时使用回退色并报告 `POLICY_RESTRICTED`。
+
+Android 增强绘制要求 API 33 及以上和硬件加速。不可用时保留原生内容和可用的点击操作。
 同一窗口根下的框架控件共享预算和失败锁。临时策略解除后可恢复，
 失败锁不会因重挂控件而清除。不要循环重建控件重试。

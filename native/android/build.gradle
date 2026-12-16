@@ -16,6 +16,7 @@ tasks.register("prepareReactNative", Sync) {
         new File(source, path).isDirectory() ? "$path/**" : path
     }
     from(source) { spec -> spec.include(sources + ["package.json"]) }
-    from(rootProject.file("../../LICENSE"))
+    from(rootProject.file("../ios/Sources/Fluvetro")) { into "ios/Core" }
+    from(rootProject.file("../..")) { include "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md" }
     into(layout.buildDirectory.dir("react-native"))
 }

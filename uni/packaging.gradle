@@ -4,13 +4,19 @@ import groovy.json.JsonOutput
 def pluginId = "Sandrox-Fluvetro"
 def versionName = providers.gradleProperty("fluvetroVersion").get()
 def uni = rootProject.file("../../uni")
+def iosSdk = providers.gradleProperty("iosSdk").orNull
+def classicIos = providers.gradleProperty("classicIosSdk").orNull
+if (iosSdk != null && !(iosSdk in ["iphoneos", "iphonesimulator"])) {
+    throw new GradleException("iosSdk must be iphoneos or iphonesimulator")
+}
 
 ["legacy", "uts", "x"].each { mode ->
     def legacy = mode == "legacy"
     if (legacy && !findProject(":fluvetro-legacy")) return
     def components = ["fluvetro", "fluvetro-controls"]
     def metadata = [id: pluginId, name: pluginId, displayName: "Fluvetro", version: versionName,
-        description: "Native Android liquid glass surfaces and selection"]
+        description: "Native liquid glass surfaces and selection",
+        license: "Apache-2.0", repository: "https://github.com/sandroxy/fluvetro"]
     if (legacy) {
         components.add("fluvetro-legacy")
         metadata._dp_type = "nativeplugin"
@@ -18,18 +24,47 @@ def uni = rootProject.file("../../uni")
             [type: "component", name: "fluvetro-view", "class": "com.sandrox.fluvetro.uni.ControlComponent"],
             [type: "component", name: "fluvetro-source", "class": "com.sandrox.fluvetro.uni.SourceComponent"]
         ]]]
+        if (iosSdk) {
+            metadata._dp_nativeplugin.ios = [integrateType: "framework", deploymentTarget: "13.0",
+                frameworks: ["Fluvetro.framework"], embedFrameworks: ["Fluvetro.framework"],
+                plugins: [[type: "component", name: "fluvetro-view", "class": "FLVUniControlComponent"]]]
+        }
     } else {
         metadata.dcloudext = [type: "uts"]
         metadata.uni_modules = [dependencies: []]
     }
     def output = layout.buildDirectory.dir("uni/$mode/$pluginId")
+    def framework = iosSdk ? tasks.register("buildUni${mode.capitalize()}Ios", Exec) {
+        def stage = layout.buildDirectory.dir("uni-ios/$mode").get().asFile
+        inputs.dir(rootProject.file("../ios/Sources/Fluvetro"))
+        inputs.file(new File(uni, "ios.py"))
+        if (!legacy) inputs.file(new File(uni, "ios/GlassBinding.swift"))
+        inputs.property("sdk", iosSdk)
+        inputs.property("sdkPath", providers.exec { commandLine "xcrun", "--sdk", iosSdk, "--show-sdk-path" }.standardOutput.asText)
+        outputs.dir(new File(stage, "Fluvetro.framework"))
+        commandLine "python3", "-B", new File(uni, "ios.py"), "--sdk", iosSdk, "--mode", mode
+        if (legacy) {
+            inputs.dir(new File(uni, "legacy/ios"))
+            if (classicIos) {
+                inputs.dir(new File(classicIos, "SDK/inc"))
+                inputs.dir(new File(classicIos, "SDK/Libs/DCUniBase.framework"))
+                args "--classic", classicIos
+            } else {
+                doFirst { throw new GradleException("Set classicIosSdk for the iOS legacy component") }
+            }
+        }
+    } : null
     tasks.register("prepareUni${mode.capitalize()}", Sync) {
         group = "distribution"
-        description = "Prepare the $mode Android plugin for local consumption."
+        description = "Prepare the $mode native plugin for local consumption."
         into(output)
         inputs.property("metadata", JsonOutput.toJson(metadata))
         from(rootProject.file("../..")) { include "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md" }
-        if (!legacy) from(new File(uni, "$mode/utssdk")) { into "utssdk" }
+        if (!legacy) from(new File(uni, "$mode/utssdk")) {
+            if (!iosSdk) exclude "app-ios/**"
+            into "utssdk"
+        }
+        if (framework) from(framework) { into legacy ? "ios/Fluvetro.framework" : "utssdk/app-ios/Frameworks/Fluvetro.framework" }
         components.each { artifact ->
             dependsOn(":${artifact}:bundleReleaseAar")
             from(project(":${artifact}").layout.buildDirectory.file("outputs/aar/${artifact}-release.aar")) {
@@ -39,6 +74,7 @@ def uni = rootProject.file("../../uni")
         doLast {
             def dir = output.get().asFile
             new File(dir, "package.json").setText(JsonOutput.prettyPrint(JsonOutput.toJson(metadata)) + "\n", "UTF-8")
+            if (!legacy && iosSdk) new File(dir, "utssdk/app-ios/config.json").setText('{"deploymentTarget":"13.0"}\n', "UTF-8")
             if (!legacy) new File(dir, "utssdk/app-android/config.json").setText('{"minSdkVersion":23}\n', "UTF-8")
         }
     }

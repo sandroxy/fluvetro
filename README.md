@@ -19,7 +19,7 @@ Android 使用独立渲染内核，iOS 使用 UIKit 系统材质。
 `ViewBackdrop` 支持同一窗口内的普通 View，也可显式允许硬件 TextureView。排除条件、几何与资源边界见
 [材质契约](doc/materials.md)。由宿主管理的独立 SurfaceView 支持显式发布稳定帧和局部异步取景。
 
-Android 接入方式包括原生 View、React Native、经典 uni-app 的 legacy 与 UTS 原生组件，
+原生入口为 Android View 和 iOS UIKit。双端都支持 React Native、经典 uni-app 的 legacy 与 UTS 原生组件，
 以及 uni-app x 的 `native-view`。经典组件用于 `app-nvue` 页面。普通 `app-vue` 页面的
 WebView 内容无法用当前取景方式实时折射。暂无 Flutter 适配器。
 

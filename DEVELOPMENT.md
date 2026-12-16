@@ -112,11 +112,16 @@ Use the [integration commands](doc/frameworks-EN.md) to prepare local packages.
 The Android version in `gradle.properties` and the npm package version must agree.
 Consume the packed npm archive with the local Maven repository in a separate
 app. Check TypeScript, Codegen, autolinking, Android compilation and minified
-startup. Exercise each supported RN architecture separately.
+startup. On iOS, check the podspec and compare the packaged Swift sources to
+the native target. Verify events and view reuse on device using a bundled JS
+entry. Exercise each supported RN architecture separately.
 
 Build the classic `app-nvue` example once per mode with one plugin installed at
 a time. For UTS and uni-app x, inspect the generated registrations and compile
-the emitted Kotlin against the matching SDK and packaged AARs. Verify the
+the emitted Kotlin and Swift against the matching SDKs and native packages.
+On iOS, verify the embedded framework and its target platform. Only classic
+UTS registers the UIKit component. Vapor binds the control through the
+native-view element. Verify the
 actual component events in the page. A native test host can isolate View
 behavior but cannot prove page layout, element ownership or JS delivery.
 

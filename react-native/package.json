@@ -1,19 +1,42 @@
 {
   "name": "@sandrox/fluvetro",
   "version": "0.1.0-SNAPSHOT",
-  "description": "Native Android liquid glass surfaces and selection for React Native",
+  "description": "Native Android and UIKit glass surfaces and selection for React Native",
   "license": "Apache-2.0",
-  "repository": { "type": "git", "url": "https://github.com/sandroxy/fluvetro.git", "directory": "react-native" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sandroxy/fluvetro.git",
+    "directory": "react-native"
+  },
   "private": true,
   "main": "src/index.tsx",
   "react-native": "src/index.tsx",
   "types": "src/index.tsx",
-  "files": ["android/build.gradle", "android/src/main", "src", "react-native.config.js"],
-  "peerDependencies": { "react": ">=19", "react-native": ">=0.81" },
+  "files": [
+    "android/build.gradle",
+    "android/src/main",
+    "src",
+    "ios",
+    "FluvetroReactNative.podspec",
+    "LICENSE",
+    "NOTICE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "peerDependencies": {
+    "react": ">=19",
+    "react-native": ">=0.81"
+  },
   "codegenConfig": {
     "name": "FluvetroSpec",
     "type": "components",
     "jsSrcsDir": "src",
-    "android": { "javaPackageName": "com.sandrox.fluvetro.reactnative" }
+    "android": {
+      "javaPackageName": "com.sandrox.fluvetro.reactnative"
+    },
+    "ios": {
+      "componentProvider": {
+        "FluvetroControl": "FLVControlView"
+      }
+    }
   }
 }

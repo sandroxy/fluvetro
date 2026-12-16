@@ -2,7 +2,7 @@
   <view class="page">
     <view class="scene">
       <view class="stripe" :style="{backgroundColor: accent}"></view>
-      <fluvetro-source source="scene" class="marker" />
+      <fluvetro-source v-if="android" source="scene" class="marker" />
     </view>
     <fluvetro-view class="action" :configuration="action" @glassevent="handle" />
     <fluvetro-view class="choices" :configuration="choices" @glassevent="handle" />
@@ -14,7 +14,7 @@ const input = {
   color: '#102040', selectedColor: '#005BCD', fallbackColor: '#DDDDDD'
 }
 export default {
-  data() { return { index: 0, active: true, accent: '#D05F69' } },
+  data() { return { android: uni.getSystemInfoSync().platform === 'android', index: 0, active: true, accent: '#D05F69' } },
   computed: {
     action() { return JSON.stringify({...input, label: 'Action', active: this.active}) },
     choices() {

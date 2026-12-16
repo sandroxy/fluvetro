@@ -1,5 +1,5 @@
 import React from 'react';
-import {Platform, View, type StyleProp, type ViewProps, type ViewStyle} from 'react-native';
+import {Platform, StyleSheet, View, type StyleProp, type ViewProps, type ViewStyle} from 'react-native';
 import Control, {type Payload} from './FluvetroControlNativeComponent';
 import Marker from './FluvetroSourceNativeComponent';
 
@@ -8,6 +8,8 @@ export type GlassOptions = {
   source: string;
   baseColor: string;
   fallbackColor: string;
+  /** #AARRGGBB or #RRGGBB, composited over the material behind content. */
+  bodyTint?: string;
   dark: boolean;
   color: string;
   selectedColor: string;
@@ -27,7 +29,7 @@ export type GlassOptions = {
 export type GlassEvent = Payload & {kind: 'press' | 'change' | 'layout' | 'status' | 'error'};
 
 function checkPlatform() {
-  if (Platform.OS !== 'android') throw new Error('Fluvetro requires Android.');
+  if (Platform.OS !== 'android' && Platform.OS !== 'ios') throw new Error('Fluvetro requires Android or iOS.');
 }
 
 /** Name one native background subtree. Place the glass outside this subtree. */
@@ -37,8 +39,8 @@ export function GlassBackdrop({name, revision, children, ...props}: ViewProps & 
   return (
     <View {...props} collapsable={false}>
       {children}
-      <Marker sourceName={name} revision={revision} pointerEvents="none"
-        style={{position: 'absolute', left: 0, top: 0, width: 1, height: 1}} />
+      {Platform.OS === 'android' && <Marker sourceName={name} revision={revision} pointerEvents="none"
+        style={{position: 'absolute', left: 0, top: 0, width: 1, height: 1}} />}
     </View>
   );
 }
@@ -54,5 +56,23 @@ export function GlassView({options, style, testID, onGlassEvent}: {
   return (
     <Control configuration={JSON.stringify(options)} style={style} testID={testID}
       onGlassEvent={event => onGlassEvent(event.nativeEvent as GlassEvent)} />
+  );
+}
+
+/** A native material behind arbitrary React children. Children retain layout, focus and input ownership. */
+export function GlassSurface({options, onGlassEvent, children, ...props}: ViewProps & {
+  options: Extract<GlassOptions, {label?: never; items?: never}>;
+  onGlassEvent: (event: GlassEvent) => void;
+}) {
+  checkPlatform();
+  if (options.label != null || options.items != null || options.clickable) {
+    throw new Error('Use GlassView for native labels and selection.');
+  }
+  return (
+    <View {...props} collapsable={false}>
+      <Control pointerEvents="none" style={StyleSheet.absoluteFill} configuration={JSON.stringify(options)}
+        onGlassEvent={event => onGlassEvent(event.nativeEvent as GlassEvent)} />
+      {children}
+    </View>
   );
 }

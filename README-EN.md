@@ -29,7 +29,7 @@ and opt-in hardware TextureViews in one window. Its exclusions, geometry and res
 boundaries are defined in the [material contract](doc/materials.md). A producer
 can explicitly publish settled SurfaceView frames for asynchronous local sampling.
 
-Android integrations include native Views, React Native, classic uni-app
+Use native Android Views or UIKit. Both platforms support React Native, classic uni-app
 components (legacy and UTS for `app-nvue`), and uni-app x `native-view`.
 The current source cannot refract a regular `app-vue` page's WebView content.
 There is no Flutter adapter.
@@ -38,8 +38,7 @@ Native iOS support starts at iOS 13. iOS 26 and later use system glass. Earlier
 versions use system material. Reduce Transparency selects the fallback color.
 Both platforms share default tint values. Refraction and lighting respond to
 the platform, backdrop and system preferences.
-Artifacts are available only
-through local builds. Verify appearance, interaction and performance in the target app.
+Artifacts are available only through local builds. Verify appearance, interaction and performance in the target app.
 
 ## Integration
 
