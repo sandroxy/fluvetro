@@ -44,6 +44,9 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
     private int selected = -1, requiredHeight;
     private boolean closed, presented = true, pendingLayout, pendingReport, reflow;
     private MaterialStatus lastStatus;
+    private final Runnable reportHeight = () -> {
+        if (isAttachedToWindow() && requiredHeight > 0) emit("layout", status().name(), "", requiredHeight);
+    };
     private final Runnable report = () -> {
         pendingReport = false;
         if (closed || !isAttachedToWindow()) return;
@@ -79,7 +82,7 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
             || !next.source.equals(options.source) || next.baseColor != options.baseColor
             || next.allowVerticalScroll != options.allowVerticalScroll || next.allowTextures != options.allowTextures;
         if (rebuild) {
-            unbind(); removeAllViews(); requiredHeight = 0; reflow = false;
+            unbind(); removeAllViews(); reflow = false;
             setOrientation(HORIZONTAL);
         }
         options = next; configuration = json; selected = options.selected;
@@ -118,7 +121,7 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
     public void clear() {
         if (options == null) return;
         cancelPendingInputEvents();
-        unbind(); options = null; configuration = null; selected = -1; requiredHeight = 0;
+        unbind(); options = null; configuration = null; selected = -1;
         removeAllViews(); setOnClickListener(null); setClickable(false); setFocusable(false);
         setContentDescription(null); setBackground(null); invalidate();
         reportStatus();
@@ -168,6 +171,7 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
     }
     private void unbind() {
         removeCallbacks(report); pendingReport = false;
+        removeCallbacks(reportHeight); requiredHeight = 0;
         if (material != null) { material.close(); material = null; }
     }
     private void applyGeometry() {
@@ -324,8 +328,11 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
         int minimum = tallest * (vertical ? getChildCount() : 1) + getPaddingTop() + getPaddingBottom();
         int height = (int) Math.ceil(minimum / getResources().getDisplayMetrics().density);
         if (requiredHeight != height) {
+            // Several measurements can precede dispatch, even returning to the
+            // same height. Only the current binding may report the final value.
+            removeCallbacks(reportHeight);
             requiredHeight = height;
-            post(() -> { if (height == requiredHeight && isAttachedToWindow()) emit("layout", status().name(), "", height); });
+            post(reportHeight);
         }
         super.onMeasure(widthSpec, heightSpec);
     }

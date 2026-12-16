@@ -280,6 +280,74 @@ public final class ControlIntegrationTest {
         main(() -> assertTrue("A closed control must not send a pending status", host.events.isEmpty()));
     }
 
+    @Test public void clearingDuringLayoutCannotForwardAnOldHeightToTheNextConfiguration() throws Exception {
+        main(() -> {
+            host.events.clear();
+            GlassControl control = host.choices;
+            int w = View.MeasureSpec.makeMeasureSpec(control.getWidth(), View.MeasureSpec.EXACTLY);
+            int h = View.MeasureSpec.makeMeasureSpec(control.getHeight(), View.MeasureSpec.EXACTLY);
+            String larger = SELECTOR.replace("\"selected\"", "\"textSize\":18,\"selected\"");
+            control.configure(larger);
+            control.measure(w, h);
+            control.clear();
+            control.configure(larger.replace("\"selected\":0", "\"selected\":1"));
+            control.measure(w, h);
+        });
+        frame();
+        main(() -> {
+            int layouts = 0;
+            for (String event : host.events) {
+                if (event.startsWith("layout:")) {
+                    assertTrue(event, event.startsWith("layout:1:"));
+                    layouts++;
+                }
+            }
+            assertEquals("The old binding must not report the new binding's height", 1, layouts);
+        });
+    }
+
+    @Test public void disabledSelectionKeepsItsStateAndDoesNotTrapOtherChoices() throws Exception {
+        for (boolean dark : new boolean[] {false, true}) {
+            String config = SELECTOR.replace("\"dark\":false", "\"dark\":" + dark);
+            String firstDisabled = config.replace("\"One\"", "{\"text\":\"One\",\"enabled\":false}");
+            String allDisabled = firstDisabled.replace("\"Two\"", "{\"text\":\"Two\",\"enabled\":false}")
+                .replace("\"Three\"", "{\"text\":\"Three\",\"enabled\":false}");
+            main(() -> host.choices.configure(firstDisabled));
+            frame();
+            main(() -> {
+                android.widget.Button first = (android.widget.Button) host.choices.getChildAt(0);
+                android.view.accessibility.AccessibilityNodeInfo node = first.createAccessibilityNodeInfo();
+                assertTrue(node.isSelected());
+                assertFalse(node.isEnabled());
+                assertTrue(Color.alpha(first.getCurrentTextColor()) < 255);
+                host.choices.getChildAt(2).performClick();
+                assertTrue(host.choices.getChildAt(2).isSelected());
+                host.choices.configure(allDisabled);
+                host.events.clear();
+                for (int i = 0; i < 3; i++) {
+                    View option = host.choices.getChildAt(i);
+                    assertFalse(option.isEnabled());
+                    option.performClick();
+                }
+                assertTrue(first.isSelected());
+                assertTrue(host.events.isEmpty());
+                host.choices.configure(config.replace("\"Two\"", "{\"text\":\"Two\",\"enabled\":false}"));
+            });
+            frame();
+            main(() -> {
+                touch(MotionEvent.ACTION_DOWN, 0);
+                touch(MotionEvent.ACTION_MOVE, 1);
+                touch(MotionEvent.ACTION_UP, 1);
+                assertTrue(host.choices.getChildAt(0).isSelected());
+                touch(MotionEvent.ACTION_DOWN, 0);
+                touch(MotionEvent.ACTION_MOVE, 1);
+                touch(MotionEvent.ACTION_UP, 2);
+                assertTrue(host.choices.getChildAt(2).isSelected());
+                assertEquals(1, Collections.frequency(host.events, "change:2:RENDERED"));
+            });
+        }
+    }
+
     @Test public void hiddenControlsCancelPendingInputAndRecoverAfterRemount() throws Exception {
         main(() -> {
             touch(MotionEvent.ACTION_DOWN, 0); touch(MotionEvent.ACTION_MOVE, 2);

@@ -186,6 +186,40 @@ public final class MaterialLifecycleTest {
         } finally { finish(host); }
     }
 
+    @Test public void repeatedMountAndRemovalReturnSubscriptionsAndBudgetToBaseline() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            long[] baseline = new long[1];
+            main(() -> baseline[0] = host.session.budget().pixels());
+            for (int cycle = 0; cycle < 16; cycle++) {
+                GlassLayout[] added = new GlassLayout[1];
+                main(() -> {
+                    added[0] = new GlassLayout(host, host.session, host.source,
+                        new GlassAppearance(false, 0xFF000000, 0xFF0000FF));
+                    host.root.addView(added[0], host.positioned(72, 48, 12, 50));
+                });
+                await(() -> added[0].material().isMaterialReady());
+                main(() -> {
+                    assertTrue(host.session.budget().pixels() > baseline[0]);
+                    assertEquals(5, host.source.connections);
+                    added[0].setPressed(true);
+                    host.root.removeView(added[0]);
+                    assertEquals(4, host.source.connections);
+                    assertEquals(baseline[0], host.session.budget().pixels());
+                    added[0].close();
+                    assertEquals(MaterialStatus.CLOSED, added[0].material().status());
+                });
+            }
+            frame(host.root);
+            main(() -> {
+                assertTrue(allReady(host));
+                assertEquals(4, host.source.connections);
+                assertEquals(baseline[0], host.session.budget().pixels());
+            });
+        } finally { finish(host); }
+    }
+
     @Test public void nativeSelectionPreviewsCancelsAndCommitsOnce() throws Exception {
         MaterialTestActivity host = start();
         try {
@@ -214,6 +248,49 @@ public final class MaterialLifecycleTest {
                 await(() -> !host.choices.material.motion.running());
             }
         } finally { finish(host); }
+    }
+
+    @Test public void handingADragToAnotherFingerDoesNotJumpOrCommitTwice() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            main(() -> {
+                MaterialTestActivity.Choices group = host.choices;
+                long down = SystemClock.uptimeMillis();
+                fingerEvent(group, down, MotionEvent.ACTION_DOWN, 0, -1);
+                fingerEvent(group, down, MotionEvent.ACTION_MOVE, 1, -1);
+                fingerEvent(group, down, MotionEvent.ACTION_MOVE, 1, -1);
+                assertEquals(1, group.material.previewTargetIndex());
+                fingerEvent(group, down, MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 1, 0);
+                fingerEvent(group, down, MotionEvent.ACTION_POINTER_UP, 1, 0);
+                fingerEvent(group, down, MotionEvent.ACTION_MOVE, -1, 0);
+                assertEquals(1, group.material.previewTargetIndex());
+                assertEquals(0, group.commits);
+                fingerEvent(group, down, MotionEvent.ACTION_UP, -1, 1);
+                assertEquals(2, group.material.selectedIndex());
+                assertEquals(1, group.commits);
+                assertFalse(group.material.isPreviewing());
+            });
+        } finally { finish(host); }
+    }
+
+    // Each argument gives a finger's current slot. A negative slot means the finger is absent.
+    private static void fingerEvent(MaterialTestActivity.Choices group, long down, int action, int first, int second) {
+        int count = first >= 0 && second >= 0 ? 2 : 1;
+        MotionEvent.PointerProperties[] ids = new MotionEvent.PointerProperties[count];
+        MotionEvent.PointerCoords[] positions = new MotionEvent.PointerCoords[count];
+        for (int i = 0; i < count; i++) {
+            int id = first < 0 ? 1 : i;
+            View item = group.getChildAt(id == 0 ? first : second);
+            ids[i] = new MotionEvent.PointerProperties();
+            ids[i].id = id; ids[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
+            positions[i] = new MotionEvent.PointerCoords();
+            positions[i].x = item.getLeft() + item.getWidth() / 2f; positions[i].y = group.getHeight() / 2f;
+        }
+        MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, count, ids, positions,
+            0, 0, 1, 1, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0);
+        try { group.dispatchTouchEvent(event); }
+        finally { event.recycle(); }
     }
 
     @Test public void dragCanRestartFromTheCommittedItemDuringRebound() throws Exception {
