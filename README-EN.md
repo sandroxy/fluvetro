@@ -22,8 +22,10 @@ effective appearance, actions and navigation.
   States distinguish disabled, unsupported, budget exhaustion, temporary policy
   restriction and failure.
 
-The minimum Android API is 23. Enhancement requires API 33+, hardware
-acceleration and a valid background source. `ViewBackdrop` supports ordinary Views
+The native libraries and Uni adapters require Android API 23 or later. The
+React Native adapter requires API 24 or later. Host frameworks may require a
+higher minimum. Enhancement requires API 33+, hardware acceleration and a
+valid background source. `ViewBackdrop` supports ordinary Views
 and opt-in hardware TextureViews in one window. Its exclusions, geometry and resource
 boundaries are defined in the [material contract](doc/materials.md). A producer
 can explicitly publish settled SurfaceView frames for asynchronous local sampling.

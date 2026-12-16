@@ -10,7 +10,9 @@ root to prepare local artifacts.
 
 ## React Native
 
-Use the React Native Gradle plugin in a React Native 0.81 Android app.
+These instructions use React Native 0.81, React 19 and the React Native
+Gradle plugin. Set Android `minSdk` to at least 24. API 24–32 use native
+fallback.
 Fabric and Paper share component registration and Codegen definitions.
 
 ```sh
@@ -68,8 +70,7 @@ one entry per component to `nativePlugins[].plugins` in the app's
 `name` and full `class` from the corresponding generated entry. The classes
 typically end in `FluvetroSourceComponent` and `FluvetroViewComponent`,
 respectively. Preserve other plugins and avoid duplicate registrations.
-Install the `x` directory
-separately for Vapor so the classic registrations stay out of its
+Install the `x` directory separately for Vapor so classic registrations stay out of its
 `native-view` integration.
 
 In uni-app x, create `FluvetroView(event.detail.element, json)` in the

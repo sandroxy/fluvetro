@@ -8,7 +8,8 @@ React Native 和 Uni 共用 `fluvetro-controls`。它使用原生 `GlassSurface`
 
 ## React Native
 
-使用 React Native 0.81 的 Android 工程和 React Native Gradle 插件。
+以下接入方式适用于 React Native 0.81、React 19 和 React Native Gradle 插件。
+Android 工程的 `minSdk` 至少为 24。API 24 至 32 使用原生回退。
 Fabric 与 Paper 共用组件注册和 Codegen 定义。
 
 ```sh
