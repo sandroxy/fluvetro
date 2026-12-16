@@ -36,6 +36,9 @@ There is no Flutter adapter.
 
 Native iOS support starts at iOS 13. iOS 26 and later use system glass. Earlier
 versions use system material. Reduce Transparency selects the fallback color.
+When you drag a horizontal selector over system glass, Fluvetro uses Metal
+to magnify icons and text inside the lens and refract and disperse their
+edges. Reduce Motion disables this preview.
 Both platforms share default tint values. Refraction and lighting respond to
 the platform, backdrop and system preferences.
 Artifacts are available only through local builds. Verify appearance, interaction and performance in the target app.

@@ -211,6 +211,8 @@ The index is -1 for an ordinary surface.
   the labels, a vertical native layout takes over and reports `UNSUPPORTED`.
   Fixed example sizes suit only the example text.
 - `error` reports `INVALID_CONFIGURATION` with a diagnostic `message`.
+  If the iOS selector cannot render the foreground, it reports `FAILED`
+  with a diagnostic message and restores the native buttons for selection.
 - `status` reports rendering transitions. `RENDERED` indicates an active enhanced effect. Other outcomes include `NOT_READY`, `DISABLED`, `UNSUPPORTED`,
   `BUDGET_EXCEEDED`, `POLICY_RESTRICTED` and `FAILED`.
   Clearing a mounted control sets its status to `NOT_READY` and its index to
@@ -221,6 +223,8 @@ On iOS 26 and later, `RENDERED` means an attached, nonempty surface uses
 system glass. UIKit does not report GPU frame completion. Earlier versions
 use system material and report `UNSUPPORTED`. Reduce Transparency uses the
 fallback fill and reports `POLICY_RESTRICTED`.
+Horizontal selectors use Metal to magnify and refract icons and text under
+the lens on system glass. Reduce Motion disables this preview.
 
 Android enhancement requires API 33+ and hardware acceleration. Native content and
 enabled click targets remain available during fallback. Framework controls

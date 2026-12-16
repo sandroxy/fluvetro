@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import Metal
 @testable import Fluvetro
 
 final class GlassControlTests: XCTestCase {
@@ -86,5 +87,127 @@ final class GlassControlTests: XCTestCase {
         XCTAssertTrue(surface.hitTest(CGPoint(x: 10, y: 10), with: nil) === child)
         surface.removeFromSuperview()
         XCTAssertEqual(surface.status, "NOT_READY")
+    }
+
+    @MainActor func testPreviewKeepsNativeControlsAndRestoresThemOnInterruption() async throws {
+        guard #available(iOS 26, *), !UIAccessibility.isReduceMotionEnabled,
+              !UIAccessibility.isReduceTransparencyEnabled else {
+            throw XCTSkip("This test needs the animated system glass mode")
+        }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive })
+        let window = UIWindow(windowScene: scene)
+        let root = UIViewController()
+        window.rootViewController = root
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let view = GlassControl(frame: CGRect(x: 16, y: 100, width: 382, height: 62))
+        root.view.addSubview(view)
+        let items = ["Feed", "Tones", "Actions", "Details"].map { GlassLabel($0, icon: UIImage(systemName: "star.fill")) }
+        var options = GlassOptions(.selection(items, selected: 0), dark: false,
+                                   color: .clear, selectedColor: .blue, fallbackColor: .white)
+        try view.apply(options)
+        view.layoutIfNeeded()
+        let buttons = view.subviews.compactMap { $0 as? UIButton }
+        let first = try XCTUnwrap(buttons.first)
+        let mask = SelectionPreview.labelMask(control: view, buttons: buttons, scale: 2)
+        options.color = .black
+        options.selectedColor = .clear
+        try view.apply(options)
+        view.layoutIfNeeded()
+        let recolored = SelectionPreview.labelMask(control: view, buttons: buttons, scale: 2)
+        XCTAssertEqual(try XCTUnwrap(mask.pngData()), try XCTUnwrap(recolored.pngData()))
+        XCTAssertEqual(view.status, "RENDERED")
+        first.sendActions(for: .touchDown)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertTrue(view.subviews.contains { $0 is SelectionPreview })
+        XCTAssertTrue(buttons.allSatisfy { $0.layer.mask != nil })
+        XCTAssertTrue(view.hitTest(first.center, with: nil) === first)
+        XCTAssertTrue(first.accessibilityTraits.contains(.selected))
+        view.setPresented(false)
+        XCTAssertEqual(view.status, "DISABLED")
+        XCTAssertEqual(view.selectedIndex, 0)
+        XCTAssertFalse(view.subviews.contains { $0 is SelectionPreview })
+        XCTAssertTrue(buttons.allSatisfy { $0.layer.mask == nil })
+        view.setPresented(true)
+        first.sendActions(for: .touchDown)
+        first.sendActions(for: .touchCancel)
+        try await Task.sleep(nanoseconds: 800_000_000)
+        XCTAssertFalse(view.subviews.contains { $0 is SelectionPreview })
+        XCTAssertTrue(buttons.allSatisfy { $0.layer.mask == nil })
+        XCTAssertEqual(view.status, "RENDERED")
+    }
+
+    func testHeldLensMagnifiesAndDispersesOnlyInkInsideItsBoundary() throws {
+        let gpu = try SelectionInk.shared.get()
+        let width = 384, height = 62
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm,
+            width: width, height: height, mipmapped: false)
+        descriptor.usage = [.shaderRead, .renderTarget]
+        descriptor.storageMode = .shared
+        let labels = try XCTUnwrap(gpu.device.makeTexture(descriptor: descriptor))
+        let result = try XCTUnwrap(gpu.device.makeTexture(descriptor: descriptor))
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let centers = [51, 145, 239, 333]
+        for center in centers {
+            for x in center-12..<center+12 {
+                for y in 15..<47 { pixels[4 * (y * width + x) + 3] = 255 }
+            }
+        }
+        let region = MTLRegionMake2D(0, 0, width, height)
+        pixels.withUnsafeBytes { labels.replace(region: region, mipmapLevel: 0, withBytes: $0.baseAddress!,
+                                               bytesPerRow: width * 4) }
+        let scale: Float = 76.0 / 54
+        let frame = SelectionInk.Frame(viewport: [384, 62, 0, 0], slot: [94, 54, 27, 1],
+                                       lens: [192, 31, scale, scale], normal: [0, 0, 0, 1],
+                                       selected: [0, 0, 1, 1], neutral: [1, 1, 1, 1])
+        let command = try gpu.draw(frame, coverage: labels, into: result)
+        command.commit()
+        command.waitUntilCompleted()
+        XCTAssertEqual(command.status, .completed)
+        pixels.withUnsafeMutableBytes { result.getBytes($0.baseAddress!, bytesPerRow: width * 4,
+                                                        from: region, mipmapLevel: 0) }
+        func pixel(_ x: Int, _ y: Int) -> [UInt8] {
+            let i = (y * width + x) * 4
+            return Array(pixels[i..<(i + 4)])
+        }
+        XCTAssertEqual(pixel(51, 31), [0, 0, 0, 255])
+        XCTAssertEqual(pixel(192, 31), [0, 0, 0, 0])
+        // Both choices use the accent, including pixels just outside the original glyphs.
+        for x in [145, 158, 225, 239] { XCTAssertGreaterThan(pixel(x, 31)[0], 230) }
+        for range in [125..<150, 234..<259] {
+            let split = range.contains { x in
+                (6..<56).contains { y in
+                    let sample = pixel(x, y)
+                    return abs(Int(sample[1]) - Int(sample[2])) > 30
+                }
+            }
+            XCTAssertTrue(split, "Missing channel separation on the lens rim")
+        }
+    }
+
+    func testLensHoldsAcrossLabelsAndSettlesWithoutAnIdleClock() {
+        var motion = SelectionMotion(position: 0, count: 4, slotHeight: 54)
+        motion.hold(at: 1.5)
+        for _ in 0..<120 { motion.advance(1.0 / 60) }
+        XCTAssertFalse(motion.running)
+        XCTAssertTrue(motion.held)
+        XCTAssertEqual(motion.offset, 1.5, accuracy: 0.001)
+        XCTAssertEqual(motion.progress, 1)
+        XCTAssertEqual(motion.scale.width, 76.0 / 54, accuracy: 0.001)
+        XCTAssertEqual(motion.scale.height, motion.scale.width)
+        motion.settle(at: 2)
+        motion.advance(1.0 / 60)
+        XCTAssertEqual(motion.progress, 1)
+        motion.hold(at: -1)
+        for _ in 0..<120 { motion.advance(1.0 / 60) }
+        XCTAssertEqual(motion.offset, 0)
+        motion.settle(at: 0)
+        for _ in 0..<120 { motion.advance(1.0 / 60) }
+        XCTAssertFalse(motion.running)
+        XCTAssertFalse(motion.held)
+        XCTAssertEqual(motion.progress, 0)
+        XCTAssertEqual(motion.scale.width, 1)
+        XCTAssertEqual(motion.scale.height, 1)
     }
 }

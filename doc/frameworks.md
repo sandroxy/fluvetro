@@ -161,13 +161,15 @@ Android 文字和图标按主题的
   原生先更新，页面应将 `index` 写回下一份配置。预览和取消不会提交。
 - `layout` 通过 `height` 报告最小内容高度，Android 单位为 dp，iOS 单位为点。宿主应换算为页面布局单位并给足高度。
   等宽槽位容纳不下时，选择器改用纵向原生布局并报告 `UNSUPPORTED`。示例中的固定尺寸仅适合示例文字。
-- `error` 用 `INVALID_CONFIGURATION` 和 `message` 说明配置问题。
+- `error` 用 `INVALID_CONFIGURATION` 和 `message` 说明配置问题。iOS 选择器前景渲染失败时会报告
+  `FAILED` 和具体原因，恢复原生按钮并保留选择操作。
 - `status` 通知绘制状态变化。`RENDERED` 表示正在使用增强效果。其他结果包括
   `NOT_READY`、`DISABLED`、`UNSUPPORTED`、`BUDGET_EXCEEDED`、`POLICY_RESTRICTED` 和 `FAILED`。
   清空仍挂载的控件后，状态变为 `NOT_READY`，下标为 -1。异步通知只报告最新的状态变化。
   重复清空不会重复通知，卸载会取消待发通知。
 
 iOS 26 及以上由 UIKit 提供液态玻璃。`RENDERED` 表示非空表面已挂载系统效果，无法据此确认 GPU 帧完成。
+横向选择器通过 Metal 放大和折射镜片内的图标与文字。启用减弱动态效果时关闭这层预览。
 低版本显示系统材质并报告 `UNSUPPORTED`。启用降低透明度时使用回退色并报告 `POLICY_RESTRICTED`。
 
 Android 增强绘制要求 API 33 及以上和硬件加速。不可用时保留原生内容和可用的点击操作。

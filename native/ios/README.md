@@ -53,6 +53,27 @@ list without the moving lens. Use weak captures for callbacks owned by the
 view controller. Set `setPresented(false)` while a retained page is hidden.
 Use `clear()` to withdraw a configuration and `close()` to end ownership.
 
+## Selection preview
+
+Press the selected item and drag horizontally. The lens can span two items.
+While it moves, the portions of each icon and title under the lens take the
+selected color, grow and bend into separate color channels near the rim.
+The original buttons retain their touch and accessibility targets. Release
+over an enabled item to commit. Cancelling keeps the previous selection.
+
+With system glass and motion enabled, Metal samples only this control's
+own text and icon mask. UIKit continues to draw the backdrop. Leave room
+around the control for the expanded lens and shadow, and avoid clipping
+the parent. A stationary lens stops its display link. Hiding the page with
+`setPresented(false)` cancels the preview and releases its textures.
+
+The padded drawable is limited to 2,097,152 pixels and each mask dimension
+to 8,192 pixels. Use RGB-compatible foreground colors. If the preview
+cannot allocate or render its foreground, the control restores its buttons
+and reports an `error` with status `FAILED` and a diagnostic message.
+Selection remains available. A size change or a new configuration allows
+another attempt.
+
 ## Material and fallback
 
 On iOS 26 and later the body uses UIKit's clear glass with a separate tint
@@ -60,7 +81,7 @@ over the backdrop. The default overlay uses 40% off-white or near-black,
 matching the Android input. Supply `bodyTint` on the surface or options for
 a different color and alpha. Use `materialStyle = .regular` for a busier
 backdrop. Increased contrast favors regular glass and a visible edge.
-The system controls optical sampling, blur and reflections. Different system
+The system controls backdrop sampling, blur and reflections. Different system
 versions, appearance settings and backgrounds can produce different results.
 Keep foreground content legible over changing backgrounds.
 

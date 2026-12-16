@@ -14,6 +14,8 @@ import UIKit
     private var presented = true
     private var closed = false
     private var stacked = false
+    private var preview: SelectionPreview?
+    private var previewFailed = false
     private var dragging = false
     private var dragCenter: CGFloat = 0
     private var lastSize = CGSize.zero
@@ -21,7 +23,7 @@ import UIKit
     private var lastStatus: String?
     private var lastHeight = 0
     private var reporting = false
-    private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(drag))
+    private lazy var pan = SelectionPan(target: self, action: #selector(drag))
     @objc public private(set) var selectedIndex = -1
     @objc public private(set) var requiredHeight = 0
     @objc public var onEvent: ((String, Int, String, String, Int) -> Void)?
@@ -29,7 +31,9 @@ import UIKit
         if closed { return "CLOSED" }
         guard let options, window != nil else { return "NOT_READY" }
         if !enabled(options) { return "DISABLED" }
-        return stacked ? "UNSUPPORTED" : body.status
+        if stacked { return "UNSUPPORTED" }
+        if previewFailed && selectedIndex >= 0 && body.status == "RENDERED" { return "FAILED" }
+        return body.status
     }
 
     public override init(frame: CGRect) {
@@ -42,7 +46,16 @@ import UIKit
         lens.isHidden = true
         addSubview(body)
         addSubview(lens)
-        body.onStatusChange = { [weak self] _ in self?.report() }
+        body.onStatusChange = { [weak self] state in
+            guard let self else { return }
+            if state != "RENDERED" { self.endPreview() }
+            else if self.selectedIndex >= 0 { self.prepareInk() }
+            self.report()
+        }
+        for name in [UIAccessibility.reduceMotionStatusDidChangeNotification,
+                     UIApplication.willResignActiveNotification, UIScene.willDeactivateNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(suspended(_:)), name: name, object: nil)
+        }
         pan.delegate = self
         pan.maximumNumberOfTouches = 1
         addGestureRecognizer(pan)
@@ -50,6 +63,16 @@ import UIKit
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Create a control programmatically") }
+
+    @objc private func suspended(_ notification: Notification) {
+        if let scene = notification.object as? UIScene, scene !== window?.windowScene { return }
+        interrupt()
+    }
+
+    private func prepareInk() {
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        DispatchQueue.global(qos: .userInitiated).async { _ = SelectionInk.shared }
+    }
 
     @objc public func configure(_ json: String) {
         guard !closed else { return }
@@ -68,7 +91,9 @@ import UIKit
         precondition(!closed, "A closed control cannot be reused")
         try next.validate()
         snapshot = nil
-        if dragging || next.index != selectedIndex || !enabled(next) || next.labels.count != buttons.count { interrupt() }
+        previewFailed = false
+        if dragging || next.index != selectedIndex || !enabled(next) || next.labels.count != buttons.count
+            || (preview != nil && options?.matchesInk(next) != true) { interrupt() }
         options = next
         selectedIndex = next.index
         body.isHidden = false
@@ -133,6 +158,7 @@ import UIKit
         requiredHeight = 0
         lastHeight = 0
         selectedIndex = -1
+        previewFailed = false
         stacked = false
         report()
     }
@@ -155,6 +181,7 @@ import UIKit
     public override func traitCollectionDidChange(_ previous: UITraitCollection?) {
         super.traitCollectionDidChange(previous)
         if previous?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+            interrupt()
             setNeedsLayout()
         }
     }
@@ -222,7 +249,10 @@ import UIKit
         super.layoutSubviews()
         guard let o = options else { return }
         let direction = effectiveUserInterfaceLayoutDirection
-        if lastSize != bounds.size || lastDirection != direction { interrupt() }
+        if lastSize != bounds.size || lastDirection != direction {
+            interrupt()
+            previewFailed = false
+        }
         lastSize = bounds.size
         lastDirection = direction
         body.frame = bounds
@@ -246,7 +276,7 @@ import UIKit
                                   y: rect.minY + (stacked ? CGFloat(button.tag) * cellHeight : 0),
                                   width: cellWidth, height: cellHeight)
         }
-        if !dragging && !lens.isHidden && buttons.indices.contains(selectedIndex) {
+        if !dragging && preview == nil && !lens.isHidden && buttons.indices.contains(selectedIndex) {
             lens.cornerRadius = o.radius.map { max(0, $0 - inset) }
             lens.frame = buttons[selectedIndex].frame
         }
@@ -261,11 +291,42 @@ import UIKit
 
     @objc private func press(_ sender: UIButton) {
         if selectedIndex < 0 { body.setPressed(true) }
-        else if sender.tag == selectedIndex { lens.setPressed(true) }
+        else if sender.tag == selectedIndex { hold(at: sender.center.x) }
     }
 
     @objc private func releasePress() {
-        if !dragging { lens.setPressed(false); body.setPressed(false) }
+        guard !dragging else { return }
+        body.setPressed(false)
+        if buttons.indices.contains(selectedIndex) { preview?.settle(at: buttons[selectedIndex].center.x) }
+    }
+
+    private func hold(at x: CGFloat) {
+        guard status == "RENDERED", !UIAccessibility.isReduceMotionEnabled, let options else {
+            lens.center.x = x
+            return
+        }
+        if preview == nil {
+            do {
+                let ink = try SelectionPreview(control: self, buttons: buttons, lens: lens, body: body, options: options)
+                ink.finished = { [weak self] error in self?.endPreview(error) }
+                preview = ink
+            } catch {
+                endPreview(error)
+                return
+            }
+        }
+        preview?.hold(at: x)
+    }
+
+    private func endPreview(_ error: Error? = nil) {
+        preview?.stop()
+        preview = nil
+        if buttons.indices.contains(selectedIndex) { lens.frame = buttons[selectedIndex].frame }
+        if let error {
+            previewFailed = true
+            onEvent?("error", selectedIndex, "FAILED", error.localizedDescription, 0)
+            report()
+        }
     }
 
     private func interrupt() {
@@ -273,16 +334,20 @@ import UIKit
         pan.isEnabled = false
         pan.isEnabled = lens.active && !lens.isHidden
         lens.layer.removeAllAnimations()
-        lens.setPressed(false, animated: false)
+        endPreview()
         body.setPressed(false, animated: false)
-        if buttons.indices.contains(selectedIndex) { lens.frame = buttons[selectedIndex].frame }
     }
 
     private func commit(_ index: Int) {
         let previous = selectedIndex
         if buttons.indices.contains(index) && buttons[index].isEnabled { selectedIndex = index }
+        if previous != selectedIndex && preview == nil && status == "RENDERED" && !UIAccessibility.isReduceMotionEnabled {
+            hold(at: lens.center.x)
+        }
         updateColors()
-        if !lens.isHidden {
+        if let preview {
+            preview.settle(at: buttons[selectedIndex].center.x)
+        } else if !lens.isHidden {
             let frame = buttons[selectedIndex].frame
             UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.26, delay: 0,
                            usingSpringWithDamping: 0.85, initialSpringVelocity: 0,
@@ -295,8 +360,7 @@ import UIKit
         guard recognizer === pan else { return super.gestureRecognizerShouldBegin(recognizer) }
         guard let o = options, buttons.indices.contains(selectedIndex), case let .selection(_, _, allowScroll) = o.content else { return false }
         let speed = pan.velocity(in: self)
-        let p = pan.location(in: self), delta = pan.translation(in: self)
-        let origin = CGPoint(x: p.x - delta.x, y: p.y - delta.y)
+        let origin = pan.origin
         let current = buttons[selectedIndex]
         let visual = lens.layer.presentation()?.frame ?? lens.frame
         return current.isEnabled && (!allowScroll || abs(speed.x) > abs(speed.y))
@@ -305,7 +369,7 @@ import UIKit
 
     @objc private func drag() {
         guard buttons.indices.contains(selectedIndex), !stacked else { return }
-        let translation = pan.translation(in: self).x
+        let translation = pan.location(in: self).x - pan.origin.x
         switch pan.state {
         case .began, .changed:
             if !dragging {
@@ -313,13 +377,11 @@ import UIKit
                 lens.layer.removeAllAnimations()
             }
             dragging = true
-            lens.setPressed(true)
             let margin = lens.bounds.width / 2 + 4
-            lens.center.x = min(bounds.maxX - margin, max(bounds.minX + margin, dragCenter + translation))
+            hold(at: min(bounds.maxX - margin, max(bounds.minX + margin, dragCenter + translation)))
         case .ended, .cancelled, .failed:
             guard dragging else { return }
             dragging = false
-            releasePress()
             let position = dragCenter + translation
             let destination = buttons.min { abs($0.center.x - position) < abs($1.center.x - position) }
             commit(pan.state == .ended ? destination?.tag ?? selectedIndex : selectedIndex)
@@ -348,5 +410,23 @@ import UIKit
         imageView?.frame = CGRect(x: (bounds.width - iconSide) / 2, y: top, width: iconSide, height: iconSide)
         imageView?.contentMode = .scaleAspectFit
         titleLabel?.frame = CGRect(x: 6, y: top + iconSide, width: width, height: height)
+    }
+}
+
+/// Recognizer translation can omit the movement before recognition. Keep the actual touch-down.
+@MainActor private final class SelectionPan: UIPanGestureRecognizer {
+    private(set) var origin = CGPoint.zero
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if numberOfTouches == 0, let point = touches.first?.location(in: view) { origin = point }
+        super.touchesBegan(touches, with: event)
+    }
+}
+
+private extension GlassOptions {
+    func matchesInk(_ next: GlassOptions) -> Bool {
+        dark == next.dark && color == next.color && selectedColor == next.selectedColor &&
+            bodyTint == next.bodyTint && radius == next.radius && textSize == next.textSize &&
+            labels.elementsEqual(next.labels) { $0.text == $1.text && $0.icon == $1.icon && $0.enabled == $1.enabled }
     }
 }

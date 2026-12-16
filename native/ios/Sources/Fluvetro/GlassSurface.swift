@@ -25,8 +25,10 @@ import UIKit
     public var onStatusChange: ((String) -> Void)?
     private let shadow = UIView()
     private let backing = UIVisualEffectView()
+    private var lensShadow: CALayer?
     private let lens: Bool
     private var pressing = false
+    private var selectionPressure: CGFloat = 0
     private var appliedStyle: MaterialStyle?
 
     public override init(frame: CGRect) {
@@ -46,9 +48,22 @@ import UIKit
 
     private func install() {
         shadow.isUserInteractionEnabled = false
-        shadow.layer.shadowColor = UIColor.black.cgColor
-        shadow.layer.shadowOffset = CGSize(width: 0, height: lens ? 2 : 4)
-        shadow.layer.shadowRadius = lens ? 6 : 12
+        if lens {
+            // A shadow path under a translucent surface would darken its entire interior.
+            let outside = CALayer()
+            outside.shadowColor = UIColor.black.cgColor
+            outside.shadowOffset = CGSize(width: 0, height: 4)
+            outside.shadowRadius = 24
+            let cutout = CAShapeLayer()
+            cutout.fillRule = .evenOdd
+            outside.mask = cutout
+            shadow.layer.addSublayer(outside)
+            lensShadow = outside
+        } else {
+            shadow.layer.shadowColor = UIColor.black.cgColor
+            shadow.layer.shadowOffset = CGSize(width: 0, height: 4)
+            shadow.layer.shadowRadius = 12
+        }
         backing.clipsToBounds = true
         backing.layer.cornerCurve = .continuous
         addSubview(shadow)
@@ -90,7 +105,19 @@ import UIKit
         let radius = min(limit, max(0, cornerRadius ?? limit))
         backing.layer.cornerRadius = radius
         if #available(iOS 26, *) { backing.cornerConfiguration = .corners(radius: .fixed(radius)) }
-        shadow.layer.shadowPath = UIBezierPath(roundedRect: shadow.bounds, cornerRadius: radius).cgPath
+        if let outside = lensShadow, let cutout = outside.mask as? CAShapeLayer {
+            let margin = 2 * outside.shadowRadius
+            outside.frame = shadow.bounds.insetBy(dx: -margin, dy: -margin)
+            let silhouette = UIBezierPath(roundedRect: outside.bounds.insetBy(dx: margin, dy: margin),
+                                         cornerRadius: radius)
+            outside.shadowPath = silhouette.cgPath
+            let hole = UIBezierPath(rect: outside.bounds)
+            hole.append(silhouette)
+            cutout.frame = outside.bounds
+            cutout.path = hole.cgPath
+        } else {
+            shadow.layer.shadowPath = UIBezierPath(roundedRect: shadow.bounds, cornerRadius: radius).cgPath
+        }
         if oldSize != bounds.size { updateEffect(); updatePress(animated: false) }
     }
 
@@ -119,15 +146,33 @@ import UIKit
         }
         let material = backing.effect != nil
         let neutral = UIColor(white: (dark ? 18 : 250) / 255, alpha: 0.4)
-        let emphasis: UIColor = dark ? .white : .black
-        let ink = lens ? emphasis.withAlphaComponent(pressing ? 0.03 : 0.10) : bodyTint ?? neutral
-        backing.contentView.backgroundColor = material ? ink : fallbackColor
-        backing.layer.borderWidth = contrast ? 1 : (lens && pressing ? 0.8 : 0)
-        backing.layer.borderColor = (contrast ? emphasis : UIColor.white.withAlphaComponent(0.55)).cgColor
-        shadow.layer.shadowOpacity = material ? (lens ? (pressing ? 0.14 : 0) : 0.10) : 0
+        applyTint(dark: dark, contrast: contrast, material: material, neutral: neutral)
         if status != next {
             status = next
             onStatusChange?(next)
+        }
+    }
+
+    private func applyTint(dark: Bool, contrast: Bool, material: Bool, neutral: UIColor) {
+        let emphasis: UIColor = dark ? .white : .black
+        let ink = lens ? emphasis.withAlphaComponent(0.10 - 0.07 * selectionPressure) : bodyTint ?? neutral
+        backing.contentView.backgroundColor = material ? ink : fallbackColor
+        backing.layer.borderWidth = contrast ? 1 : (lens ? 0.8 * selectionPressure : 0)
+        backing.layer.borderColor = (contrast ? emphasis : UIColor.white.withAlphaComponent(0.55)).cgColor
+        (lensShadow ?? shadow.layer).shadowOpacity = material ? (lens ? Float(0.14 * selectionPressure) : 0.10) : 0
+    }
+
+    // The selection clock drives the material, optical sampling and shape in lockstep.
+    func setSelectionProgress(_ progress: CGFloat) {
+        guard selectionPressure != progress else { return }
+        selectionPressure = progress
+        if lens {
+            let dark = traitCollection.userInterfaceStyle == .dark
+            applyTint(dark: dark, contrast: UIAccessibility.isDarkerSystemColorsEnabled,
+                      material: backing.effect != nil, neutral: .clear)
+        } else {
+            let scale = 1 + 16 * progress / max(1, bounds.width)
+            shadow.transform = CGAffineTransform(scaleX: scale, y: scale)
         }
     }
 
@@ -142,8 +187,7 @@ import UIKit
     private func updatePress(animated: Bool) {
         let moving = !UIAccessibility.isReduceMotionEnabled && status == "RENDERED"
         let x = 1 + 16 / max(bounds.width, 44)
-        let y = lens ? 1 + 22 / max(bounds.height - 8, 36) : x
-        let target = moving && pressing ? CGAffineTransform(scaleX: x, y: y) : .identity
+        let target = moving && pressing ? CGAffineTransform(scaleX: x, y: x) : .identity
         guard moving && animated else {
             shadow.layer.removeAllAnimations()
             shadow.transform = target
