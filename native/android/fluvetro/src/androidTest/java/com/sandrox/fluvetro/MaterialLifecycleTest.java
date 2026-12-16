@@ -188,6 +188,39 @@ public final class MaterialLifecycleTest {
         } finally { finish(host); }
     }
 
+    @Test public void dragCanRestartFromTheCommittedItemDuringRebound() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            MaterialTestActivity.Choices group = host.choices;
+            for (int direction : new int[] {View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL}) {
+                main(() -> { group.setLayoutDirection(direction); group.getChildAt(0).performClick(); });
+                await(() -> group.material.isMaterialReady() && !group.material.motion.running());
+                main(() -> {
+                    float y = group.getHeight() / 2f;
+                    touch(group, MotionEvent.ACTION_DOWN, 0, y);
+                    touch(group, MotionEvent.ACTION_MOVE, 1, y);
+                    touch(group, MotionEvent.ACTION_MOVE, 2, y);
+                });
+                await(() -> group.material.previewTargetIndex() == 2 && !group.material.motion.running());
+                main(() -> {
+                    int before = group.commits;
+                    float y = group.getHeight() / 2f;
+                    touch(group, MotionEvent.ACTION_CANCEL, 2, y);
+                    assertEquals(0, group.material.selectedIndex());
+                    assertFalse(group.material.isPreviewing());
+                    // Restart before the first rebound frame, with the lens still over the last item.
+                    touch(group, MotionEvent.ACTION_DOWN, 0, y);
+                    assertTrue(group.material.isPreviewing());
+                    touch(group, MotionEvent.ACTION_MOVE, 1, y);
+                    touch(group, MotionEvent.ACTION_UP, 2, y);
+                    assertEquals(2, group.material.selectedIndex());
+                    assertEquals(before + 1, group.commits);
+                });
+            }
+        } finally { finish(host); }
+    }
+
     @Test public void softwareFallbackAndRecursiveSourcesCannotReportRendered() throws Exception {
         MaterialTestActivity host = start();
         try {

@@ -93,7 +93,8 @@ surface.setOnClickListener(view -> runApplicationAction());
 `GlassSelection` 绑定至少两个水平等宽的原生子控件，容器四边内距为 4 dp。
 传入每个子控件的原生内容绘制回调。点击处理仍归属原生子控件，其点击或选中回调中调用
 `syncSelection(index)` 同步已提交状态。拖动释放只触发一次原生 `performClick`；未被宿主
-接受的预览会恢复。`allowVerticalScroll` 只控制纵向滚动让路，不改变材质参数。
+接受的预览会恢复。镜片回弹时，按住镜片或当前选中的原生子控件都能再次拖动。
+`allowVerticalScroll` 只控制纵向滚动让路，不改变材质参数。
 
 选择绑定不决定原生文字布局。长文字或大字体需要纵向重排时，保留原生完整内容并使用
 原生绘制。绑定会拒绝不符合水平等宽布局的增强绘制；不能为保留材质强制截断文字。

@@ -135,7 +135,7 @@ public final class GlassSelection extends GlassMaterial {
             case MotionEvent.ACTION_DOWN:
                 lastX = downX = event.getX(); downY = event.getY(); pointer = event.getPointerId(0);
                 View current = group.getChildAt(selection.selected());
-                if (current != null && current.isEnabled() && event.getX() >= lensX() && event.getX() <= lensX() + slotWidth()) {
+                if (current != null && current.isEnabled() && hitSelection(current, downX)) {
                     startFrameTime(event.getEventTime() * 1_000_000L);
                     pending = allowVerticalScroll; dragging = !allowVerticalScroll;
                     selection.hold(getHeight() / density); if (!allowVerticalScroll) parentIntercept(true);
@@ -205,6 +205,13 @@ public final class GlassSelection extends GlassMaterial {
             case MotionEvent.ACTION_CANCEL: cancelGesture(); return true;
             default: return true;
         }
+    }
+
+    private boolean hitSelection(View current, float x) {
+        // A new drag may catch the moving lens or start on the native item it is settling onto.
+        if (x >= current.getLeft() && x < current.getRight()) return true;
+        float left = lensX();
+        return x >= left && x <= left + slotWidth();
     }
 
     private void dragTo(float value) {

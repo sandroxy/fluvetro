@@ -113,8 +113,9 @@ when it returns `false`.
 drawing callback. Native children retain click ownership; their click or checked
 handler calls `syncSelection(index)` to synchronize committed state. Drag release
 invokes one native `performClick`. An unaccepted preview returns to the committed
-selection. `allowVerticalScroll` changes scroll arbitration only, never optical
-parameters.
+selection. While the lens settles, a new drag can start on the moving lens or
+the selected native child. `allowVerticalScroll` controls scroll arbitration
+without changing optical parameters.
 
 Selection binding does not own native text layout. Preserve full content and
 native drawing when long labels or large fonts require vertical reflow. The
