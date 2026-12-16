@@ -60,12 +60,17 @@ to `fluvetro-view` through `configuration`. Read `event.detail` in
 `@glassevent`. This path cannot sample live WebView pixels in regular
 `app-vue` pages.
 
-For a manually assembled classic UTS offline project, check the Android
-component registrations in `dcloud_uniplugins.json`. If the template does
-not register them, add `component` entries for `fluvetro-source` and
-`fluvetro-view` pointing to the exported `FluvetroSourceComponent` and
-`FluvetroViewComponent`, respectively. Qualify both classes with the
-generated Kotlin package name. Keep the legacy plugin out of this build.
+For a manually assembled classic UTS offline project, inspect `components` in
+the compiler output at `uni_modules/Sandrox-Fluvetro/utssdk/app-android/config.json`.
+If the template leaves `fluvetro-source` and `fluvetro-view` unregistered, add
+one entry per component to `nativePlugins[].plugins` in the app's
+`assets/dcloud_uniplugins.json`. Set `type` to `component` and copy each
+`name` and full `class` from the corresponding generated entry. The classes
+typically end in `FluvetroSourceComponent` and `FluvetroViewComponent`,
+respectively. Preserve other plugins and avoid duplicate registrations.
+Install the `x` directory
+separately for Vapor so the classic registrations stay out of its
+`native-view` integration.
 
 In uni-app x, create `FluvetroView(event.detail.element, json)` in the
 [native-view init handler](https://doc.dcloud.net.cn/uni-app-x/component/native-view.html).

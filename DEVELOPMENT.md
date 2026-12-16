@@ -112,6 +112,13 @@ the emitted Kotlin against the matching SDK and packaged AARs. Verify the
 actual component events in the page. A native test host can isolate View
 behavior but cannot prove page layout, element ownership or JS delivery.
 
+Check that each entry in the exported Android `config.json` names a class
+present in the generated Kotlin. Classic UTS should declare both nvue
+components. Vapor should expose the native-view bindings without registering
+classic components. HBuilderX can discover component names before conditional
+compilation removes their implementations. Keep the two source sets separate
+even when a local offline template ignores unused registration metadata.
+
 ## Optical and experience comparisons
 
 The pinned native source and upstream programs are identified in the

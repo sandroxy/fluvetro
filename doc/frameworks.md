@@ -50,10 +50,13 @@ Vue 3 和对应 Android SDK。可将页面复制到宿主的 `pages`，在 `page
 `fluvetro-view` 的 `configuration` 接收完整 JSON 字符串，`@glassevent` 从 `event.detail` 取值。
 普通 `app-vue` 页面无法用这条路径读取 WebView 的实时像素。
 
-手动集成经典 UTS 离线工程时，检查 `dcloud_uniplugins.json` 中的 Android 组件注册。
-如模板未自动注册，将 `fluvetro-source` 和 `fluvetro-view` 分别以 `component` 类型
-映射到本次导出的 `FluvetroSourceComponent` 和 `FluvetroViewComponent`。
-完整类名使用生成的 Kotlin 包名。不要同时装入 legacy 插件。
+手动集成经典 UTS 离线工程时，查看本次编译输出中
+`uni_modules/Sandrox-Fluvetro/utssdk/app-android/config.json` 的 `components`。
+若模板没有自动注册 `fluvetro-source` 和 `fluvetro-view`，在应用的
+`assets/dcloud_uniplugins.json` 的 `nativePlugins[].plugins` 中为它们各添加一项。
+`type` 填 `component`，`name` 和 `class` 原样取自对应的编译输出。类名通常分别以
+`FluvetroSourceComponent` 和 `FluvetroViewComponent` 结尾。保留已有插件，避免重复注册。
+Vapor 使用下述 `native-view` 入口。请独立安装 `x` 目录，避免把经典组件的注册信息带入 Vapor。
 
 uni-app x 在 [native-view 的 init](https://doc.dcloud.net.cn/uni-app-x/component/native-view.html)
 中创建 `FluvetroView(event.detail.element, json)`，之后调用 `configure(json)`。
