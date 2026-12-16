@@ -115,9 +115,10 @@ surface.setOnClickListener(view -> runApplicationAction());
 
 页面被其他内容覆盖但仍处于 View 的可见树中时，宿主通过 `setMaterialVisible(false)`
 暂停材质，恢复时设回 `true`。最终不再使用绑定时调用 `close()`；临时 detach 不等于最终关闭。
-布局允许的额外绘制可通过 `setOverflow(ancestor, viewport)` 回放到指定祖先的 overlay，
-并裁剪到 viewport 的可见区域。如果选用直接父容器且它会裁剪子 View，静止时也会在
-原有边界外回放被裁掉的阴影。该操作复用已有绘制记录，不改变触摸区域。
+布局允许的额外绘制可通过 `setOverflow(ancestor, viewport)` 回放到指定祖先的 overlay。
+回放范围受祖先和 viewport 的可见区域限制。按住、拖动与回弹时，回放覆盖缩放和位移后的
+玻璃与外阴影。如果直接父容器裁剪子 View，指定该父容器还可以恢复静止时被裁掉的阴影。
+该操作复用已有绘制记录，保持触摸范围和背景取景尺寸。
 
 绑定会确保没有原生背景的 ViewGroup 也能进入自定义绘制，关闭绑定时恢复原来的
 `willNotDraw`。暂停时会清除原生按压状态并调用 `jumpDrawablesToCurrentState()`。

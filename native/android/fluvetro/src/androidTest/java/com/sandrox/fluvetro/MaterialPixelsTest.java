@@ -12,6 +12,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.PixelCopy;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Gravity;
 import android.view.WindowManager;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -82,27 +83,98 @@ public final class MaterialPixelsTest {
             main(() -> host.pill.material().setOverflow(host.root, host.root));
             await(() -> host.pill.material().isMaterialReady()); frame(host.root);
             int[] restored = pixels(host, host.pill, margin);
-            int width = host.pill.getWidth() + 2 * margin;
-            int height = host.pill.getHeight() + 2 * margin;
-            assertEquals(reference.length, restored.length);
-            for (int i = 0; i < reference.length; i++) {
-                int x = i % width, y = i / width;
-                if (x >= margin && x < width - margin && y >= margin && y < height - margin) {
-                    assertEquals("Overflow changed the control", clipped[i], restored[i]);
-                    continue;
-                }
-                if (reference[i] == restored[i]) continue;
-                // Separate clips can round an 8-bit channel of the blurred edge by one level.
-                for (int channel = 0; channel < 32; channel += 8) {
-                    int expected = (reference[i] >>> channel) & 255;
-                    int actual = (restored[i] >>> channel) & 255;
-                    assertTrue("Shadow differs outside the clip", Math.abs(expected - actual) <= 1);
-                }
-            }
+            assertOverflowPixels(host.pill, margin, reference, clipped, restored);
             main(() -> host.pill.material().setOverflow(null, null));
             await(() -> host.pill.material().isMaterialReady()); frame(host.root);
             assertArrayEquals("Removing overflow must remove the shadow", clipped, pixels(host, host.pill, margin));
         } finally { finish(host); }
+    }
+
+    @Test public void heldSelectorReplaysTheFullShadowAtTheEdgeAndCenter() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            compareHeld(host, host.choices.material, 0, false);
+            compareHeld(host, host.choices.material, 1, true);
+            compareHeld(host, host.choices.material, 2, false);
+        } finally { finish(host); }
+    }
+
+    @Test public void heldSurfacesReplayTheFullShadowForEveryShape() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            compareHeld(host, host.pill.material(), -1, false);
+            compareHeld(host, host.circle.material(), -1, true);
+            compareHeld(host, host.rectangle.material(), -1, false);
+        } finally { finish(host); }
+    }
+
+    // Use the actual unclipped rendering as the reference, including pixels beyond the hit box.
+    private static void compareHeld(MaterialTestActivity host, GlassMaterial material, int slot, boolean dark)
+            throws Exception {
+        View target = material.view;
+        main(() -> {
+            for (View view : new View[] {host.choices, host.pill, host.circle, host.rectangle}) {
+                view.setVisibility(view == target ? View.VISIBLE : View.INVISIBLE);
+            }
+            material.setAppearance(new GlassAppearance(dark, dark ? Color.WHITE : Color.DKGRAY, 0xFF7654D5));
+        });
+        int margin = host.dp(20);
+        int[] reference = heldPixels(host, material, slot, margin, WindowMode.UNCLIPPED);
+        int[] clipped = heldPixels(host, material, slot, margin, WindowMode.CLIPPED);
+        int[] restored = heldPixels(host, material, slot, margin, WindowMode.REPLAY);
+        assertChanged(reference, clipped);
+        assertOverflowPixels(target, margin, reference, clipped, restored);
+    }
+
+    private static void assertOverflowPixels(View target, int margin, int[] reference, int[] clipped, int[] restored) {
+        int width = target.getWidth() + 2 * margin;
+        int height = target.getHeight() + 2 * margin;
+        assertEquals(reference.length, clipped.length);
+        assertEquals(reference.length, restored.length);
+        for (int i = 0; i < reference.length; i++) {
+            int x = i % width, y = i / width;
+            if (x >= margin && x < width - margin && y >= margin && y < height - margin) {
+                assertEquals("Overflow changed the control", clipped[i], restored[i]);
+                continue;
+            }
+            if (reference[i] == restored[i]) continue;
+            // Separate clips can round an 8-bit channel of the blurred edge by one level.
+            for (int channel = 0; channel < 32; channel += 8) {
+                int expected = (reference[i] >>> channel) & 255;
+                int actual = (restored[i] >>> channel) & 255;
+                assertTrue("Shadow differs outside the clip", Math.abs(expected - actual) <= 1);
+            }
+        }
+    }
+
+    private enum WindowMode { UNCLIPPED, CLIPPED, REPLAY }
+
+    private static int[] heldPixels(MaterialTestActivity host, GlassMaterial material, int slot, int margin,
+                                    WindowMode mode) throws Exception {
+        main(() -> {
+            material.view.setPressed(false);
+            host.root.setClipChildren(mode != WindowMode.UNCLIPPED);
+            ViewGroup owner = mode == WindowMode.REPLAY ? host.root : null;
+            material.setOverflow(owner, owner);
+        });
+        await(material::isMaterialReady);
+        main(() -> {
+            if (material instanceof GlassSelection) {
+                SelectionMotion motion = (SelectionMotion) material.motion;
+                motion.hold(material.getHeight() / material.density);
+                motion.position.snap(slot);
+                pose((GlassSelection) material, 1);
+            } else {
+                material.view.setPressed(true);
+            }
+            material.invalidate();
+        });
+        await(() -> material.isMaterialReady() && material.held() && material.motion.progress() == 1
+            && !material.motion.running());
+        frame(host.root);
+        return pixels(host, material.view, margin);
     }
 
     @Test public void cachedAndFreshPressCompositionsMatchInLightAndDark() throws Exception {

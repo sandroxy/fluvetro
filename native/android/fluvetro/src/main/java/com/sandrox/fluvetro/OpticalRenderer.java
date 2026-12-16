@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
 import android.graphics.RuntimeShader;
@@ -30,6 +31,7 @@ final class OpticalRenderer implements GlassMaterial.Renderer {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint erase = new Paint(Paint.ANTI_ALIAS_FLAG), plus = new Paint();
     private final Path clip = new Path();
+    private final Rect replayBounds = new Rect();
     private RenderNode source, ink, movingFrame;
     private Surface base, selectedInk, lens;
     private long sourceVersion = Long.MIN_VALUE, inkVersion = Long.MIN_VALUE;
@@ -49,8 +51,7 @@ final class OpticalRenderer implements GlassMaterial.Renderer {
                 // A clipping parent discards the part of the resting shadow outside the hit box.
                 // Replay that region from the existing node without recording an idle frame.
                 if (material.overflow.clipsChild()) {
-                    material.overflow.update(base.outer.getRight() - material.getWidth(),
-                        base.outer.getBottom() - material.getHeight());
+                    material.overflow.update(replayBounds);
                 } else material.overflow.clear();
             }
             return;
@@ -66,7 +67,7 @@ final class OpticalRenderer implements GlassMaterial.Renderer {
         finally { movingFrame.endRecording(); }
         int save = canvas.save();
         canvas.clipRect(0, 0, width, height); canvas.drawRenderNode(movingFrame); canvas.restoreToCount(save);
-        material.overflow.update(mx, my);
+        material.overflow.update(replayBounds);
     }
     @Override public void drawOverflow(Canvas canvas) {
         if (movingFrame != null && movingFrame.hasDisplayList()) canvas.drawRenderNode(movingFrame);
@@ -75,6 +76,8 @@ final class OpticalRenderer implements GlassMaterial.Renderer {
     private void drawLayers(Canvas canvas, GlassMaterial material) {
         float width = material.getWidth(), height = material.getHeight(), density = material.density;
         float inkHeight = height - material.dp(8), progress = material.motion.progress();
+        replayBounds.set(-material.marginX, -material.marginY,
+            material.getWidth() + material.marginX, material.getHeight() + material.marginY);
         if (base == null) {
             source = node("Material source"); source.setUseCompositingLayer(true, null);
             base = new Surface("Material base", false);
@@ -177,6 +180,15 @@ final class OpticalRenderer implements GlassMaterial.Renderer {
             int shadow = target.save();
             target.translate(x, y); target.scale(scaleX, scaleY, width / 2, height / 2);
             drawOuter(target, width, height, radius, 24 * density, 4 * density, shadowAlpha);
+            if (material.overflow != null && shadowAlpha > 0) {
+                // The unbounded display list reuses the existing shadow nodes. Expand the replay clip,
+                // not the backdrop recording, to cover each node after its pivot scale and translation.
+                float left = x + (1 - scaleX) * width / 2, top = y + (1 - scaleY) * height / 2;
+                replayBounds.union((int) Math.floor(left + outer.getLeft() * scaleX),
+                    (int) Math.floor(top + outer.getTop() * scaleY),
+                    (int) Math.ceil(left + outer.getRight() * scaleX),
+                    (int) Math.ceil(top + outer.getBottom() * scaleY));
+            }
             target.restoreToCount(shadow);
             int save = target.save(); target.translate(x, y); target.scale(scaleX, scaleY, width / 2, height / 2);
             int body = target.save(); roundClip(target, width, height, radius); target.drawRenderNode(image);

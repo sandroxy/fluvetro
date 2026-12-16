@@ -140,10 +140,11 @@ When a page is covered while remaining visible in the View hierarchy, the host
 uses `setMaterialVisible(false)` and restores it to `true` when uncovered. Call
 `close()` when a binding is no longer used; temporary detachment is not final
 closure. Optional overflow can be replayed into an explicit ancestor's overlay
-with `setOverflow(ancestor, viewport)`, clipped to the viewport's visible area.
-When the selected ancestor is the immediate parent and clips its children,
-the overlay also restores the part of the resting shadow outside the view.
-It reuses existing recordings and leaves touch bounds unchanged.
+with `setOverflow(ancestor, viewport)`. The ancestor and visible viewport limit
+the replay area. During a hold, drag or rebound, replay includes the transformed
+glass and its outer shadows. When the selected ancestor is the immediate parent
+and clips its children, replay also restores the missing resting shadow.
+It reuses existing recordings and preserves touch bounds and backdrop dimensions.
 
 The binding enables custom drawing even for a ViewGroup with no native background
 and restores its original `willNotDraw` value on close. Suspension clears native

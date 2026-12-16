@@ -32,7 +32,7 @@ final class MaterialOverflow extends Drawable {
         return owner == material.view.getParent() && owner.getClipChildren();
     }
 
-    void update(int marginX, int marginY) {
+    void update(Rect localBounds) {
         View target = material.view;
         if (!target.getLocalVisibleRect(visible) || !viewport.getGlobalVisibleRect(visible)
             || owner.getWindowToken() != viewport.getWindowToken() || owner.getWindowToken() != target.getWindowToken()) { clear(); return; }
@@ -41,8 +41,9 @@ final class MaterialOverflow extends Drawable {
         int previousLeft = left, previousTop = top;
         left = location[0] - origin[0]; top = location[1] - origin[1];
         visible.offset(-origin[0], -origin[1]);
-        if (!visible.intersect(Math.max(0, left - marginX), Math.max(0, top - marginY),
-            Math.min(owner.getWidth(), left + target.getWidth() + marginX), Math.min(owner.getHeight(), top + target.getHeight() + marginY))) { clear(); return; }
+        if (!visible.intersect(0, 0, owner.getWidth(), owner.getHeight())
+            || !visible.intersect(left + localBounds.left, top + localBounds.top,
+                left + localBounds.right, top + localBounds.bottom)) { clear(); return; }
         boolean moved = previousLeft != left || previousTop != top || !visible.equals(getBounds());
         setBounds(visible);
         if (!attached) owner.getOverlay().add(this);
