@@ -40,7 +40,7 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
     private ViewTreeObserver observed;
     private final ViewTreeObserver.OnPreDrawListener geometry = this::geometryChanged;
     private final ViewTreeObserver.OnScrollChangedListener scroll = this::contentChanged;
-    private int width, height;
+    private int width, height, layoutDirection;
     private float cornerRadius = -1, nativeElevation;
     private long sourceVersion, inkVersion, frameTime;
     private boolean materialVisible = true, registered, capturing, ready, posted, closed, opticalElevation;
@@ -55,6 +55,7 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
         this.source = Objects.requireNonNull(source, "source"); this.motion = motion;
         if (view.getTag(R.id.fluvetro_material) != null) throw new IllegalStateException("View already has a glass material");
         density = view.getResources().getDisplayMetrics().density;
+        layoutDirection = view.getLayoutDirection();
         setAppearance(appearance);
         session.watch(this);
         nativeWillNotDraw = view.willNotDraw();
@@ -203,7 +204,15 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
         inkVersion++; contentChanged();
     }
 
-    public final void directionChanged() { release(); inkVersion++; contentChanged(); }
+    /** Forward onRtlPropertiesChanged after the View resolves its layout direction. */
+    public final void directionChanged() {
+        int resolved = view.getLayoutDirection();
+        // Remeasurement may resolve the same direction between gestures or during a drag.
+        // Refresh text and icons without interrupting input unless the physical order changes.
+        if (layoutDirection == resolved) { inkChanged(); return; }
+        layoutDirection = resolved;
+        release(); inkVersion++; contentChanged();
+    }
 
     /** Draws the material and its supplied content. It does not call View.draw or handle clicks. */
     public final boolean draw(Canvas canvas) {

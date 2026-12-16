@@ -221,6 +221,47 @@ public final class MaterialLifecycleTest {
         } finally { finish(host); }
     }
 
+    @Test public void resolvingTheSameLayoutDirectionKeepsSelectionInputLive() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            MaterialTestActivity.Choices group = host.choices;
+            awaitReady(host);
+            for (int direction : new int[] {View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL}) {
+                main(() -> { group.setLayoutDirection(direction); group.getChildAt(0).performClick(); });
+                await(() -> group.material.isMaterialReady() && !group.material.motion.running());
+                main(() -> {
+                    float y = group.getHeight() / 2f;
+                    int before = group.commits;
+                    touch(group, MotionEvent.ACTION_DOWN, 0, y);
+                    touch(group, MotionEvent.ACTION_MOVE, 1, y);
+                    touch(group, MotionEvent.ACTION_UP, 2, y);
+                    assertEquals(2, group.material.selectedIndex());
+                    // A framework can resolve RTL again while measuring the newly selected page.
+                    group.onRtlPropertiesChanged(direction);
+                    assertTrue("Repeated resolution must not drop the next down", group.material.isMaterialReady());
+                    touch(group, MotionEvent.ACTION_DOWN, 2, y);
+                    touch(group, MotionEvent.ACTION_MOVE, 1, y);
+                    group.onRtlPropertiesChanged(direction);
+                    assertTrue(group.material.isPreviewing());
+                    touch(group, MotionEvent.ACTION_UP, 0, y);
+                    assertEquals(0, group.material.selectedIndex());
+                    assertEquals(before + 2, group.commits);
+
+                    touch(group, MotionEvent.ACTION_DOWN, 0, y);
+                    touch(group, MotionEvent.ACTION_MOVE, 1, y);
+                    assertTrue(group.material.isPreviewing());
+                    int opposite = direction == View.LAYOUT_DIRECTION_LTR ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR;
+                    group.setLayoutDirection(opposite);
+                    group.onRtlPropertiesChanged(opposite);
+                    assertFalse(group.material.isPreviewing());
+                    assertEquals(before + 2, group.commits);
+                    assertEquals(0, group.material.selectedIndex());
+                });
+            }
+            await(() -> group.material.isMaterialReady());
+        } finally { finish(host); }
+    }
+
     @Test public void softwareFallbackAndRecursiveSourcesCannotReportRendered() throws Exception {
         MaterialTestActivity host = start();
         try {

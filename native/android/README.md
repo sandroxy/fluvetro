@@ -107,11 +107,14 @@ surface.setOnClickListener(view -> runApplicationAction());
 | layout | `geometryChangedByLayout()`，然后 `updateRegistration()` |
 | 视图或窗口可见性变化 | `updateRegistration()` |
 | 窗口焦点变化 | `focusChanged(focused)` |
-| RTL 变化 | `directionChanged()` |
+| `onRtlPropertiesChanged` | `directionChanged()` |
 | 开始 / 结束临时移出 | `startTemporaryDetach()` / `finishTemporaryDetach()` |
 | 原生内容失效 | `inkChanged()` |
 | 普通表面的 drawable state / hotspot | `stateChanged()` / `hotspotChanged(x, y)` |
 | 选择容器的 intercept / touch | `intercept(event)` / `touch(event)` |
+
+重复解析同一布局方向时，`directionChanged()` 会刷新文字和图标并保留当前手势。
+布局方向翻转时会取消预览，保留已提交的选择。
 
 页面被其他内容覆盖但仍处于 View 的可见树中时，宿主通过 `setMaterialVisible(false)`
 暂停材质，恢复时设回 `true`。最终不再使用绑定时调用 `close()`；临时 detach 不等于最终关闭。

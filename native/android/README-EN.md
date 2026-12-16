@@ -130,11 +130,15 @@ Custom bindings must forward the complete lifecycle:
 | Layout | `geometryChangedByLayout()`, then `updateRegistration()` |
 | View or window visibility change | `updateRegistration()` |
 | Window focus change | `focusChanged(focused)` |
-| RTL change | `directionChanged()` |
+| `onRtlPropertiesChanged` | `directionChanged()` |
 | Start / finish temporary detach | `startTemporaryDetach()` / `finishTemporaryDetach()` |
 | Native content invalidation | `inkChanged()` |
 | Ordinary surface drawable state / hotspot | `stateChanged()` / `hotspotChanged(x, y)` |
 | Choice-container interception / touch | `intercept(event)` / `touch(event)` |
+
+If the layout direction resolves to the same value, `directionChanged()` refreshes
+text and icons while preserving the current gesture. Reversing the layout direction
+cancels the preview and keeps the committed selection.
 
 When a page is covered while remaining visible in the View hierarchy, the host
 uses `setMaterialVisible(false)` and restores it to `true` when uncovered. Call
