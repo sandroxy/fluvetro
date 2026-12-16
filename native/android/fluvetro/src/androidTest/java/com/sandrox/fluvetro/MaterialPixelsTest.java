@@ -28,6 +28,37 @@ import static org.junit.Assert.*;
 @RunWith(AndroidJUnit4.class)
 @SdkSuppress(minSdkVersion = 33)
 public final class MaterialPixelsTest {
+    @Test public void surfaceKeepsOriginalContentAndCompositesExplicitTint() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            main(() -> {
+                host.pill.removeAllViews();
+                host.pill.material().setAppearance(new GlassAppearance(false, Color.RED, Color.BLUE, Color.GREEN));
+            });
+            frame(host.root);
+            assertEquals(Color.GREEN, centerPixel(host));
+            main(() -> {
+                View child = new View(host);
+                child.setBackgroundColor(Color.BLUE);
+                host.pill.addView(child, -1, -1);
+            });
+            frame(host.root);
+            assertEquals(Color.RED, centerPixel(host));
+            main(() -> host.pill.material().setPreserveContentColors(true));
+            frame(host.root);
+            assertEquals(Color.BLUE, centerPixel(host));
+            main(() -> host.pill.material().setPreserveContentColors(false));
+            frame(host.root);
+            assertEquals(Color.RED, centerPixel(host));
+        } finally { finish(host); }
+    }
+
+    private static int centerPixel(MaterialTestActivity host) throws Exception {
+        int w = host.pill.getWidth(), h = host.pill.getHeight();
+        return pixels(host, host.pill)[h / 2 * w + w / 2];
+    }
+
     @Test public void liveSourceAndMovingSurfaceChangePixelsInBothAppearances() throws Exception {
         MaterialTestActivity host = start();
         try {

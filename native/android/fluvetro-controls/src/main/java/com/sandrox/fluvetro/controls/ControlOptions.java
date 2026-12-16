@@ -59,7 +59,7 @@ final class ControlOptions {
         Object value = tokener.nextValue();
         if (!(value instanceof JSONObject) || tokener.nextClean() != 0) throw new IllegalArgumentException("Expected one configuration object");
         JSONObject options = (JSONObject) value;
-        fields(options, "source", "baseColor", "fallbackColor", "dark", "color", "selectedColor", "radius",
+        fields(options, "source", "baseColor", "fallbackColor", "bodyTint", "dark", "color", "selectedColor", "radius",
             "textSize", "enabled", "active", "allowTextures", "priority", "allowVerticalScroll", "clickable", "label", "items", "selected");
         source = sourceName(string(options, "source"));
         allowTextures = flag(options, "allowTextures", false);
@@ -70,7 +70,10 @@ final class ControlOptions {
             default: throw new IllegalArgumentException("Expected priority low, normal or high");
         }
         baseColor = color(options, "baseColor"); fallbackColor = color(options, "fallbackColor");
-        appearance = new GlassAppearance(requiredFlag(options, "dark"), color(options, "color"), color(options, "selectedColor"));
+        boolean dark = requiredFlag(options, "dark");
+        int normal = color(options, "color"), accent = color(options, "selectedColor");
+        appearance = options.has("bodyTint") ? new GlassAppearance(dark, normal, accent, color(options, "bodyTint"))
+            : new GlassAppearance(dark, normal, accent);
         radius = options.has("radius") ? number(options, "radius", 0, 4096) : -1;
         textSize = options.has("textSize") ? number(options, "textSize", 1, 256) : 14;
         enabled = flag(options, "enabled", true); active = flag(options, "active", true);

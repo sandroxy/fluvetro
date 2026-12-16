@@ -1,8 +1,8 @@
 # Project conventions
 
-- Fluvetro owns native Android liquid-glass rendering, motion, resource policy
-  and public integration contracts. Keep business navigation, application themes
-  and framework runtimes outside the library. iOS rendering is outside its scope.
+- Fluvetro owns Android rendering, UIKit system glass integration, native motion,
+  resource policy and public integration contracts. Keep business navigation, application themes
+  and framework runtimes outside the library. Use system materials on iOS.
 - Name files, modules, variables and APIs by lasting responsibility and behavior.
   Use consistent terminology and state meanings. Do not encode priorities,
   development stages or replacement history; real product and protocol versions
@@ -58,4 +58,4 @@
   separate explicit authorization for this task.
 - Run at most one Android emulator and one iOS simulator across projects. Reuse
   existing devices and images; stop task-owned idle processes without disrupting
-  other work. Fluvetro development does not require an iOS simulator.
+  other work. Coordinate both platforms with other active projects.

@@ -76,7 +76,9 @@ surface.setOnClickListener(view -> runApplicationAction());
 每个控件只复制自己的局部区域。先关闭控件，最后关闭来源。持续视频和拖动中的实时折射请使用纹理路径。
 
 `GlassLayout` 已转发材质生命周期，提供普通 FrameLayout 的原生内容布局。内容使用
-`GlassAppearance.contentColor` 着色。默认形状为胶囊；宽高相同得到圆形。
+`GlassAppearance.contentColor` 着色。彩色图片和角标可以通过 `surface.material().setPreserveContentColors(true)` 保留原色。
+`GlassAppearance` 的可选第四个参数为 ARGB 衬色，控制折射背景与内容之间的颜色和透明度。
+默认形状为胶囊；宽高相同得到圆形。
 `surface.material().setCornerRadius(radiusPixels)` 设置统一圆角矩形，参数是实际像素。
 更新外观时调用 `setAppearance`，并同步更新背景来源底色与原生回退绘制。
 

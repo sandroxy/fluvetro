@@ -12,6 +12,15 @@ public final class GlassSurface extends GlassMaterial {
         void draw(Canvas canvas);
     }
     private final Content content;
+    private boolean preserveContentColors;
+
+    /** Keep the original colors of children such as photos and badges instead of applying contentColor. */
+    public void setPreserveContentColors(boolean preserve) {
+        GlassSession.requireMainThread();
+        if (preserveContentColors == preserve) return;
+        preserveContentColors = preserve;
+        inkChanged();
+    }
     private final Paint focus = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float hotspotX = Float.NaN;
 
@@ -56,6 +65,10 @@ public final class GlassSurface extends GlassMaterial {
         canvas.drawRoundRect(dp(2), dp(2), getWidth() - dp(2), getHeight() - dp(2), radius, radius, focus);
     }
     @Override void drawLabels(Canvas canvas, float width, float height, boolean colored, float scale) {
+        if (preserveContentColors) {
+            content.draw(canvas);
+            return;
+        }
         int layer = canvas.saveLayer(0, 0, width, height, normalInk);
         try { content.draw(canvas); }
         finally { canvas.restoreToCount(layer); }

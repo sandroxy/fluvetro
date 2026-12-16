@@ -2,19 +2,18 @@
 
 [简体中文](README.md)
 
-Fluvetro is a native Android library for iOS-inspired liquid glass materials and
-interactions. It provides live background refraction, optical composition and
-press motion, with optional selection-preview binding. Applications own content,
-effective appearance, actions and navigation.
+Fluvetro provides native glass surfaces, press feedback and selection preview
+on Android and iOS. Android uses its own renderer. iOS uses UIKit materials.
+Applications own content, effective appearance, actions and navigation.
 
 ## Capabilities and boundaries
 
 - Ordinary surfaces need no selected item and can use a capsule, circle or
   uniformly rounded rectangle. Selection binding uses horizontal equal-width
   native children.
-- One optical engine, default composition and spring parameters apply across
+- On Android, one optical engine, default composition and spring parameters apply across
   surfaces, without recipes selected by component category.
-- Backgrounds are explicit. Surfaces subscribe independently and share the
+- On Android, backgrounds are explicit. Surfaces subscribe independently and share the
   designated session's resource budget and failure domain.
 - Native Views retain layout, click, focus, disabled state and accessibility.
   Visual scaling does not enlarge hit bounds.
@@ -22,7 +21,7 @@ effective appearance, actions and navigation.
   States distinguish disabled, unsupported, budget exhaustion, temporary policy
   restriction and failure.
 
-The native libraries and Uni adapters require Android API 23 or later. The
+The Android libraries and Uni adapters require Android API 23 or later. The
 React Native adapter requires API 24 or later. Host frameworks may require a
 higher minimum. Enhancement requires API 33+, hardware acceleration and a
 valid background source. `ViewBackdrop` supports ordinary Views
@@ -33,12 +32,20 @@ can explicitly publish settled SurfaceView frames for asynchronous local samplin
 Android integrations include native Views, React Native, classic uni-app
 components (legacy and UTS for `app-nvue`), and uni-app x `native-view`.
 The current source cannot refract a regular `app-vue` page's WebView content.
-There is no iOS implementation or Flutter adapter. Artifacts are available only
+There is no Flutter adapter.
+
+Native iOS support starts at iOS 13. iOS 26 and later use system glass. Earlier
+versions use system material. Reduce Transparency selects the fallback color.
+Both platforms share default tint values. Refraction and lighting respond to
+the platform, backdrop and system preferences.
+Artifacts are available only
 through local builds. Verify appearance, interaction and performance in the target app.
 
 ## Integration
 
-Build an AAR or local Maven repository from source and follow the
+For UIKit, add the local Swift package using the [iOS guide](native/ios/README.md).
+
+For Android, build an AAR or local Maven repository from source and follow the
 [Android guide](native/android/README-EN.md). Use `GlassLayout` for an ordinary
 surface, `GlassSurface` for an existing control, or `GlassSelection` for a choice
 container. Related surfaces reuse one `GlassSession`; retain it while pages are

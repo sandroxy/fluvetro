@@ -223,6 +223,25 @@ public final class ControlIntegrationTest {
         });
     }
 
+    @Test public void groupDisableDimsSelectedAndUnselectedLabelsAndRestoresOnResume() throws Exception {
+        main(() -> {
+            host.choices.configure(SELECTOR);
+            android.widget.Button selected = (android.widget.Button) host.choices.getChildAt(0);
+            android.widget.Button other = (android.widget.Button) host.choices.getChildAt(1);
+            int selectedColor = selected.getCurrentTextColor(), otherColor = other.getCurrentTextColor();
+            host.choices.configure("{\"enabled\":false," + SELECTOR.substring(1));
+            assertEquals(MaterialStatus.DISABLED, host.choices.status());
+            assertTrue(Color.alpha(selected.getCurrentTextColor()) < Color.alpha(selectedColor));
+            assertTrue(Color.alpha(other.getCurrentTextColor()) < Color.alpha(otherColor));
+            host.choices.configure(SELECTOR);
+            host.choices.setPresented(false);
+            assertTrue(Color.alpha(selected.getCurrentTextColor()) < Color.alpha(selectedColor));
+            host.choices.setPresented(true);
+            assertEquals(selectedColor, selected.getCurrentTextColor());
+            assertEquals(otherColor, other.getCurrentTextColor());
+        });
+    }
+
     @Test public void disabledChoicesDimTheirTextAndIconInGlassAndFallback() throws Exception {
         String enabled = SELECTOR.replace("\"Two\"", "{\"text\":\"Two\",\"icon\":\"control_icon\"}");
         String disabled = enabled.replace("\"text\":\"Two\"", "\"text\":\"Two\",\"enabled\":false");

@@ -198,7 +198,7 @@ final class OpticalRenderer implements GlassMaterial.Renderer {
                 target.drawRect(0, 0, width, height, paint);
                 paint.setColor(Color.BLACK); paint.setAlpha(Math.round(255 * .03f * progress)); target.drawRect(0, 0, width, height, paint);
             } else {
-                paint.setColor(material.dark() ? 0xFF121212 : 0xFFFAFAFA); paint.setAlpha(102); target.drawRect(0, 0, width, height, paint);
+                paint.setColor(material.bodyTint()); target.drawRect(0, 0, width, height, paint);
                 drawGlow(target, material, width, height);
                 material.drawLabels(target, width, height, colored, colored ? 1 + .2f * progress : 1);
             }

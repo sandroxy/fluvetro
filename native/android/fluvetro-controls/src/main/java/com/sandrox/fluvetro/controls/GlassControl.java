@@ -368,16 +368,15 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
             setText(item.text); setTextSize(config.textSize);
             setCompoundDrawablesWithIntrinsicBounds(null, item.icon, null, null);
             int selected = config.appearance.selectedContentColor, normal = config.appearance.contentColor;
-            if (!item.enabled) {
-                // The lens draws the label directly, bypassing View alpha. Both text
-                // and icon must carry the disabled opacity into the content mask.
-                TypedValue value = new TypedValue();
-                float opacity = getContext().getTheme().resolveAttribute(android.R.attr.disabledAlpha, value, true)
-                    && value.type == TypedValue.TYPE_FLOAT ? value.getFloat() : .5f;
-                selected = dim(selected, opacity); normal = dim(normal, opacity);
-            }
-            setTextColor(new ColorStateList(new int[][] {{android.R.attr.state_selected}, {}},
-                new int[] {selected, normal}));
+            // The lens draws labels directly. Resolve opacity in the mask for both
+            // an individually disabled item and an entire disabled group.
+            TypedValue value = new TypedValue();
+            float opacity = getContext().getTheme().resolveAttribute(android.R.attr.disabledAlpha, value, true)
+                && value.type == TypedValue.TYPE_FLOAT ? value.getFloat() : .5f;
+            setTextColor(new ColorStateList(new int[][] {
+                {-android.R.attr.state_enabled, android.R.attr.state_selected},
+                {-android.R.attr.state_enabled}, {android.R.attr.state_selected}, {}
+            }, new int[] {dim(selected, opacity), dim(normal, opacity), selected, normal}));
             setCompoundDrawableTintList(getTextColors());
             setSelected(config.selected == index);
             setFocusable(config.selection()); setClickable(config.selection());

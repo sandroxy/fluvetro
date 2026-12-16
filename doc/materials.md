@@ -20,7 +20,9 @@ calculations. This is not arbitrary-path or large-panel support. Dimensions,
 radius, position, native content, effective appearance and source are inputs;
 there are no per-widget blur, refraction, light or spring overrides.
 
-The following values define the shared optical recipe and the additional
+The optional ARGB body tint replaces only the overlay color and alpha. An ordinary
+surface can preserve full-color content. Both choices leave the optical programs
+and motion unchanged. The following default values define the shared optical recipe and the additional
 layers used by a selector.
 
 | Parameter | Value |

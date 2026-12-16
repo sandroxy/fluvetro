@@ -282,6 +282,7 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
     final int getHeight() { return view.getHeight(); }
     final float dp(float value) { return value * density; }
     final float radius(float width, float height) { return Math.min(cornerRadius < 0 ? height / 2 : cornerRadius, Math.min(width, height) / 2); }
+    final int bodyTint() { return appearance.bodyTint; }
     final boolean dark() { return appearance.dark; }
     final int focusColor() { return appearance.selectedContentColor; }
     final long sourceVersion() { return sourceVersion; }

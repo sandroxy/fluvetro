@@ -91,7 +91,10 @@ only its own region. Close controls before closing the source. Prefer the
 texture path for live video or continuous motion.
 
 `GlassLayout` forwards lifecycle events and uses normal FrameLayout child layout.
-Content is tinted with `GlassAppearance.contentColor`. Its default shape is a
+Content is tinted with `GlassAppearance.contentColor`. Use
+`surface.material().setPreserveContentColors(true)` for full-color photos and
+badges. The optional fourth argument to `GlassAppearance` sets the ARGB tint
+between the refracted backdrop and content. The default shape is a
 capsule; equal width and height produce a circle. Use
 `surface.material().setCornerRadius(radiusPixels)` for a uniformly rounded
 rectangle, with a radius in actual pixels. Update `setAppearance`, the source's

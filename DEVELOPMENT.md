@@ -1,6 +1,6 @@
 # Development
 
-Read [AGENTS.md](AGENTS.md) before changing the project. Android implementation,
+Read [AGENTS.md](AGENTS.md) before changing the project. Native implementations,
 public contracts, packaging, regression tests and source attribution belong here.
 Application acceptance and framework adapters do not determine the native API.
 Internal plans and device evidence belong in ignored `doc/dev/`.
@@ -26,6 +26,14 @@ press without a selector, and admission of simultaneous controls across display
 sizes. Include a bottom navigation bar and a separate selector at the same time
 when changing the recording estimates. Unit tests do not render GPU pixels.
 Instrumentation compilation is distinct from executing instrumentation.
+
+## UIKit checks
+
+Use Xcode 26 or later and the root Swift package. Run
+`xcodebuild -scheme Fluvetro -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -parallel-testing-enabled NO test`
+with an available simulator. Exercise the UIKit consumer on a device with system
+glass as well. Check attachment, content, gesture reversal, disabled feedback,
+reflow, system preferences and return from the background.
 
 ## Native window tests
 
