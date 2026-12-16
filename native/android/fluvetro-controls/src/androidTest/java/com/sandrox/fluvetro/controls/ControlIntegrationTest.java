@@ -1,6 +1,5 @@
 package com.sandrox.fluvetro.controls;
 
-import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -16,6 +15,7 @@ import android.widget.LinearLayout;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
+import com.sandrox.fluvetro.testing.TestWindow;
 import com.sandrox.fluvetro.GlassSession;
 import com.sandrox.fluvetro.RecordingBudget;
 import com.sandrox.fluvetro.SurfaceBackdrop;
@@ -37,8 +37,7 @@ import static org.junit.Assert.*;
 public final class ControlIntegrationTest {
     private ControlsActivity host;
     @Before public void start() throws Exception {
-        Intent intent = new Intent(InstrumentationRegistry.getInstrumentation().getContext(), ControlsActivity.class);
-        host = (ControlsActivity) InstrumentationRegistry.getInstrumentation().startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        host = TestWindow.launch(ControlsActivity.class);
         ready();
     }
     @After public void finish() { if (host != null) main(host::finish); }

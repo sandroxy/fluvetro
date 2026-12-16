@@ -1,6 +1,5 @@
 package com.sandrox.fluvetro;
 
-import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.os.SystemClock;
@@ -9,6 +8,7 @@ import android.view.View;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
+import com.sandrox.fluvetro.testing.TestWindow;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -326,8 +326,7 @@ public final class MaterialLifecycleTest {
             && host.rectangle.material().isMaterialReady() && host.choices.material.isMaterialReady();
     }
     static MaterialTestActivity start() {
-        Intent intent = new Intent(InstrumentationRegistry.getInstrumentation().getContext(), MaterialTestActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        return (MaterialTestActivity) InstrumentationRegistry.getInstrumentation().startActivitySync(intent);
+        return TestWindow.launch(MaterialTestActivity.class);
     }
     static void finish(MaterialTestActivity host) { main(host::finish); InstrumentationRegistry.getInstrumentation().waitForIdleSync(); }
     static void main(Runnable action) { InstrumentationRegistry.getInstrumentation().runOnMainSync(action); }

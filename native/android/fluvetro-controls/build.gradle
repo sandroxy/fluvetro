@@ -11,6 +11,7 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
     publishing { singleVariant("release") { withSourcesJar() } }
+    sourceSets.androidTest.java.srcDir(rootProject.file("window-tests/src"))
     testOptions { targetSdk = 36 }
     lint { warningsAsErrors = true; disable "AndroidGradlePluginVersion" }
 }

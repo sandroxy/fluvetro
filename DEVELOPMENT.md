@@ -39,8 +39,11 @@ ANDROID_SERIAL=DEVICE_ID native/android/gradlew -p native/android \
   -Pandroid.experimental.testOptions.uninstallIncompatibleApks=false
 ```
 
-The test APK owns its surfaces and synthetic background; it has no application
-business data. Tests exercise independent subscriptions, still/moving/changing
+The runner uses the shell to launch the test window and waits for a resumed
+Activity with focus. This supports devices that restrict background starts.
+Only the test APKs contain these Activities. The manifests require callers to
+hold the shell's `android.permission.DUMP` permission. The test APK owns its
+surfaces and synthetic background and has no application business data. Tests exercise independent subscriptions, still/moving/changing
 sources, temporary removal, native selection, policy recovery, session failure
 and native fallback. API-33 tests require an admitted hardware window; they do
 not treat fallback as a pass. They do not establish physical touch latency,
