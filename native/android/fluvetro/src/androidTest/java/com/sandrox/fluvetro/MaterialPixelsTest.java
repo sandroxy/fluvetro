@@ -144,7 +144,11 @@ public final class MaterialPixelsTest {
             for (int channel = 0; channel < 32; channel += 8) {
                 int expected = (reference[i] >>> channel) & 255;
                 int actual = (restored[i] >>> channel) & 255;
-                assertTrue("Shadow differs outside the clip", Math.abs(expected - actual) <= 1);
+                if (Math.abs(expected - actual) > 1) {
+                    fail("Shadow differs outside the clip at (" + (x - margin) + ", " + (y - margin)
+                        + ") expected " + Integer.toHexString(reference[i]) + ", clipped "
+                        + Integer.toHexString(clipped[i]) + ", replayed " + Integer.toHexString(restored[i]));
+                }
             }
         }
     }

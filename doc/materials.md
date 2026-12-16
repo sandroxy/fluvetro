@@ -60,8 +60,11 @@ must exclude the material itself and preserve Canvas state around its drawing.
 Source changes and target motion are independent reasons to refresh.
 
 `ViewBackdrop` records ordinary View content in an explicitly supplied Window.
-The caller signals content changes with `invalidate()`; existing pre-draw and
-scroll events check geometry and source dirtiness. `ViewBackdrop` checks window
+The caller signals content changes with `invalidate()`. At pre-draw, the
+connection checks source dirtiness, scrolling and relative geometry. Scrolling
+an unrelated branch alone does not force another recording. Custom sources
+must report their own changes via `updateGeometry()` or the invalidation
+callback. `ViewBackdrop` checks window
 identity, attachment, visibility, rectangular ancestor clipping and translation-only ancestry.
 Clipping changes invalidate the recording. A hidden or fully disjoint source
 reports `NOT_READY`; the base color alone cannot qualify as live content.

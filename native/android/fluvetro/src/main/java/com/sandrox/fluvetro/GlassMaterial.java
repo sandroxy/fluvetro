@@ -39,7 +39,6 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
     private GlassAppearance appearance;
     private ViewTreeObserver observed;
     private final ViewTreeObserver.OnPreDrawListener geometry = this::geometryChanged;
-    private final ViewTreeObserver.OnScrollChangedListener scroll = this::contentChanged;
     private int width, height, layoutDirection;
     private float cornerRadius = -1, nativeElevation;
     private long sourceVersion, inkVersion, frameTime;
@@ -147,7 +146,9 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
             try {
                 connection = Objects.requireNonNull(source.connect(view, this::contentChanged), "backdrop connection");
                 observed = view.getViewTreeObserver();
-                observed.addOnPreDrawListener(geometry); observed.addOnScrollChangedListener(scroll);
+                // The connection checks its own scrolling and content at pre-draw.
+                // A tree-wide scroll callback would also invalidate unrelated sources.
+                observed.addOnPreDrawListener(geometry);
                 session.attach(this); contentChanged();
             } catch (RuntimeException | LinkageError | OutOfMemoryError unavailable) {
                 detach(); session.fail(GlassSession.Failure.INITIALIZATION, unavailable);
@@ -159,7 +160,7 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
 
     private void disconnect() {
         if (observed != null && observed.isAlive()) {
-            observed.removeOnPreDrawListener(geometry); observed.removeOnScrollChangedListener(scroll);
+            observed.removeOnPreDrawListener(geometry);
         }
         observed = null;
         BackdropSource.Connection previous = connection; connection = null;

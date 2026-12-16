@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
+import android.widget.ScrollView;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SdkSuppress;
 import org.junit.Test;
@@ -52,6 +53,39 @@ public final class BackdropTest {
                 && buttons[1].material().isMaterialReady());
             main(() -> list[0].removeView(late[0]));
             await(() -> buttons[0].material().isMaterialReady());
+        } finally { finish(host); }
+    }
+
+    @Test public void nestedScrollChangesGlassPixelsBehindAnOpaqueCover() throws Exception {
+        MaterialTestActivity host = start();
+        ScrollView[] scroll = new ScrollView[1];
+        GlassLayout[] target = new GlassLayout[1];
+        try {
+            awaitReady(host);
+            main(() -> {
+                host.root.removeAllViews();
+                FrameLayout scene = new FrameLayout(host);
+                host.root.addView(scene, new FrameLayout.LayoutParams(-1, -1));
+                scroll[0] = new ScrollView(host);
+                scene.addView(scroll[0], new FrameLayout.LayoutParams(-1, host.dp(240)));
+                FrameLayout colors = new FrameLayout(host);
+                colors.setBackgroundColor(Color.RED);
+                View green = new View(host); green.setBackgroundColor(Color.GREEN);
+                colors.addView(green, host.positioned(320, 240, 0, 240));
+                scroll[0].addView(colors, new FrameLayout.LayoutParams(-1, host.dp(480)));
+                View cover = new View(host); cover.setBackgroundColor(Color.BLACK);
+                host.root.addView(cover, new FrameLayout.LayoutParams(-1, -1));
+                target[0] = glass(host, new ViewBackdrop(scene, host.getWindow(), Color.BLACK), 20);
+            });
+            await(() -> target[0].material().isMaterialReady());
+            frame(host.root);
+            assertCenter(host, target[0], Color.RED);
+            main(() -> scroll[0].scrollTo(0, host.dp(240)));
+            frame(host.root);
+            assertCenter(host, target[0], Color.GREEN);
+            main(() -> scroll[0].scrollTo(0, 0));
+            frame(host.root);
+            assertCenter(host, target[0], Color.RED);
         } finally { finish(host); }
     }
 

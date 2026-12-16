@@ -158,6 +158,34 @@ public final class MaterialLifecycleTest {
         } finally { finish(host); }
     }
 
+    @Test public void scrollingAnUnrelatedBranchDoesNotRerecordSharedGlass() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            awaitReady(host);
+            View[] sibling = new View[1];
+            main(() -> {
+                sibling[0] = new View(host);
+                host.root.addView(sibling[0], host.positioned(64, 48, 16, 400));
+            });
+            frame(host.root); frame(host.root);
+            int[] before = new int[1];
+            main(() -> {
+                before[0] = host.source.recordings;
+                sibling[0].scrollBy(0, host.dp(16));
+            });
+            frame(host.root); frame(host.pill);
+            main(() -> {
+                assertTrue(allReady(host));
+                assertEquals("An independent scroll must not invalidate four static recordings",
+                    before[0], host.source.recordings);
+                host.background.scrollBy(host.dp(12), 0);
+            });
+            frame(host.root);
+            main(() -> assertEquals("A source scroll must reach all four subscribers",
+                before[0] + 4, host.source.recordings));
+        } finally { finish(host); }
+    }
+
     @Test public void nativeSelectionPreviewsCancelsAndCommitsOnce() throws Exception {
         MaterialTestActivity host = start();
         try {
