@@ -2,5 +2,8 @@
     <application android:hardwareAccelerated="true">
         <activity android:name="com.sandrox.fluvetro.controls.ControlsActivity"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" android:exported="true" android:permission="android.permission.DUMP" />
+        <activity android:name="com.sandrox.fluvetro.controls.ControlsActivity$SoftwareWindow"
+            android:hardwareAccelerated="false" android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:exported="true" android:permission="android.permission.DUMP" />
     </application>
 </manifest>

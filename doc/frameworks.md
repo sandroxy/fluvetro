@@ -111,6 +111,8 @@ uni-app x 在 [native-view 的 init](https://doc.dcloud.net.cn/uni-app-x/compone
 标签可以是非空字符串或 `{"text":"Open","enabled":true,"icon":"ic_open"}`。文字最多
 1024 个 UTF-16 单元。可选图标使用应用自有、具有固有尺寸的 Android drawable 名称。
 开启资源压缩时用 `tools:keep` 保留动态引用的资源。整份配置最多 32768 个 UTF-16 单元。
+将某一项的 `enabled` 设为 false 可禁用该项。文字和图标按 Android 主题的
+`disabledAlpha` 降低不透明度，缺省时使用原值的 50%。选择器的其他项仍可操作。
 
 ## 事件与回退
 
@@ -123,6 +125,8 @@ uni-app x 在 [native-view 的 init](https://doc.dcloud.net.cn/uni-app-x/compone
 - `error` 用 `INVALID_CONFIGURATION` 和 `message` 说明配置问题。
 - `status` 通知绘制状态变化。只有 `RENDERED` 代表画出了增强效果。其他结果包括
   `NOT_READY`、`DISABLED`、`UNSUPPORTED`、`BUDGET_EXCEEDED`、`POLICY_RESTRICTED` 和 `FAILED`。
+  清空仍挂载的控件后，状态变为 `NOT_READY`，下标为 -1。异步通知只报告最新的状态变化。
+  重复清空不会重复通知，卸载会取消待发通知。
 
 增强绘制要求 API 33 及以上和硬件加速。不可用时保留原生内容和可用的点击操作。
 同一窗口根下的框架控件共享预算和失败锁。临时策略解除后可恢复，

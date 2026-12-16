@@ -223,6 +223,63 @@ public final class ControlIntegrationTest {
         });
     }
 
+    @Test public void disabledChoicesDimTheirTextAndIconInGlassAndFallback() throws Exception {
+        String enabled = SELECTOR.replace("\"Two\"", "{\"text\":\"Two\",\"icon\":\"control_icon\"}");
+        String disabled = enabled.replace("\"text\":\"Two\"", "\"text\":\"Two\",\"enabled\":false");
+        for (MaterialStatus mode : new MaterialStatus[] { MaterialStatus.RENDERED, MaterialStatus.NOT_READY }) {
+            main(() -> {
+                if (mode == MaterialStatus.NOT_READY) host.background.removeView(host.marker);
+                host.choices.configure(enabled);
+            });
+            await(() -> host.choices.status() == mode);
+            View label = host.choices.getChildAt(1);
+            int[] normal = pixels(label);
+            main(() -> host.choices.configure(disabled));
+            int[] dimmed = pixels(label);
+            main(() -> {
+                assertEquals(mode, host.choices.status());
+                assertFalse(label.isEnabled());
+                label.performClick();
+                assertTrue(host.choices.getChildAt(0).isSelected());
+                android.widget.Button button = (android.widget.Button) label;
+                int alpha = Color.alpha(button.getCurrentTextColor());
+                assertTrue("Disabled text should remain visible at reduced opacity", alpha > 0 && alpha < 255);
+                Rect icon = button.getCompoundDrawables()[1].getBounds();
+                int center = icon.centerY() * label.getWidth() + label.getWidth() / 2;
+                assertNotEquals("The disabled icon must change in the window", normal[center], dimmed[center]);
+                int text = icon.bottom * label.getWidth();
+                assertFalse("The label must change below the icon", Arrays.equals(
+                    Arrays.copyOfRange(normal, text, normal.length), Arrays.copyOfRange(dimmed, text, dimmed.length)));
+                host.choices.configure(enabled);
+            });
+            assertArrayEquals("Re-enabling restores the original pixels", normal, pixels(label));
+        }
+    }
+
+    @Test public void clearingAnAttachedControlReportsWithdrawalOnceAndAllowsReconfiguration() throws Exception {
+        await(() -> host.events.contains("status:-1:RENDERED"));
+        main(() -> {
+            host.events.clear();
+            host.surface.clear();
+            host.surface.clear();
+            assertEquals(MaterialStatus.NOT_READY, host.surface.status());
+        });
+        frame();
+        main(() -> {
+            assertEquals(1, Collections.frequency(host.events, "status:-1:NOT_READY"));
+            assertFalse(host.events.contains("status:-1:RENDERED"));
+            host.surface.configure(ACTION);
+        });
+        await(() -> host.events.contains("status:-1:RENDERED"));
+        main(() -> {
+            host.events.clear();
+            host.surface.clear();
+            host.surface.close();
+        });
+        frame();
+        main(() -> assertTrue("A closed control must not send a pending status", host.events.isEmpty()));
+    }
+
     @Test public void hiddenControlsCancelPendingInputAndRecoverAfterRemount() throws Exception {
         main(() -> {
             touch(MotionEvent.ACTION_DOWN, 0); touch(MotionEvent.ACTION_MOVE, 2);

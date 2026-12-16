@@ -95,6 +95,11 @@ inactive pages, invalid configuration and text reflow. Verify opt-in recording
 per control, native provider replacement and late registration failures. Confirm
 that priority and availability changes preserve native input.
 
+Run `NativeFallbackTest` on API 23–32 to exercise the ordinary window on an
+older OS. On API 33+ it launches a software-rendered window to check the same
+native drawing, selection, click and recording-budget behavior. Report the two
+environments separately.
+
 Use the [integration commands](doc/frameworks-EN.md) to prepare local packages.
 The Android version in `gradle.properties` and the npm package version must agree.
 Consume the packed npm archive with the local Maven repository in a separate

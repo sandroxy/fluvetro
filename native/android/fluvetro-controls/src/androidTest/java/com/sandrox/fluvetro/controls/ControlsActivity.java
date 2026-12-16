@@ -10,7 +10,9 @@ import com.sandrox.fluvetro.GlassLayout;
 import com.sandrox.fluvetro.ViewBackdrop;
 import java.util.ArrayList;
 
-public final class ControlsActivity extends Activity {
+public class ControlsActivity extends Activity {
+    public static final class SoftwareWindow extends ControlsActivity { }
+
     static final String APPEARANCE = "\"source\":\"scene\",\"baseColor\":\"#FFFFFF\",\"dark\":false,"
         + "\"color\":\"#102040\",\"selectedColor\":\"#005BCD\",\"fallbackColor\":\"#DDDDDD\"";
     static final String ACTION = "{" + APPEARANCE + ",\"label\":\"Action\"}";

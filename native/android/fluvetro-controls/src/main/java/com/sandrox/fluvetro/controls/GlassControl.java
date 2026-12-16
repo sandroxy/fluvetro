@@ -5,10 +5,12 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.Layout;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -31,7 +33,7 @@ import org.json.JSONException;
 @android.annotation.SuppressLint("ViewConstructor")
 public final class GlassControl extends LinearLayout implements AutoCloseable {
     public interface Listener {
-        /** Index is -1 for a surface. Height is in dp and only meaningful for layout events. */
+        /** Index is -1 for a surface or cleared control. Only layout events carry a height in dp. */
         void onEvent(String kind, int index, String status, String message, int height);
     }
 
@@ -44,7 +46,7 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
     private MaterialStatus lastStatus;
     private final Runnable report = () -> {
         pendingReport = false;
-        if (material == null || !isAttachedToWindow()) return;
+        if (closed || !isAttachedToWindow()) return;
         MaterialStatus status = status();
         if (lastStatus != status) {
             lastStatus = status;
@@ -65,13 +67,14 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
     /** Replaces all input atomically. A rejected update leaves the last valid configuration intact. */
     public void configure(String json) {
         if (closed) throw new IllegalStateException("Control is closed");
+        // Replaying a snapshot after a native selection still has to restore its index.
+        if (options != null && configuration.equals(json) && options.selected == selected) return;
         ControlOptions next;
         try { next = new ControlOptions(getContext(), json); }
         catch (JSONException malformed) { emit("error", "INVALID_CONFIGURATION", "Malformed or incomplete configuration", 0); return; }
         catch (IllegalArgumentException | Resources.NotFoundException invalid) {
             emit("error", "INVALID_CONFIGURATION", invalid.getMessage(), 0); return;
         }
-        if (json.equals(configuration) && next.selected == selected) return;
         boolean rebuild = options == null || next.items.length != options.items.length
             || !next.source.equals(options.source) || next.baseColor != options.baseColor
             || next.allowVerticalScroll != options.allowVerticalScroll || next.allowTextures != options.allowTextures;
@@ -111,11 +114,14 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
         requestLayout(); invalidate(); scheduleLayout();
     }
 
-    /** Withdraws the current configuration, including native click targets, without resetting the session. */
+    /** Withdraws content and input. An attached, cleared control reports NOT_READY. */
     public void clear() {
+        if (options == null) return;
+        cancelPendingInputEvents();
         unbind(); options = null; configuration = null; selected = -1; requiredHeight = 0;
         removeAllViews(); setOnClickListener(null); setClickable(false); setFocusable(false);
         setContentDescription(null); setBackground(null); invalidate();
+        reportStatus();
     }
 
     public MaterialStatus status() {
@@ -161,7 +167,7 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
         material.attached(); invalidate();
     }
     private void unbind() {
-        removeCallbacks(report); pendingReport = false; lastStatus = null;
+        removeCallbacks(report); pendingReport = false;
         if (material != null) { material.close(); material = null; }
     }
     private void applyGeometry() {
@@ -196,7 +202,7 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
         if (listener != null && !closed) listener.onEvent(kind, selected, status, message == null ? "" : message, height);
     }
     private void reportStatus() {
-        if (listener != null && material != null && !pendingReport && lastStatus != status()) {
+        if (listener != null && !pendingReport && isAttachedToWindow() && lastStatus != status()) {
             pendingReport = true; post(report);
         }
     }
@@ -207,7 +213,7 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
     @Override public void draw(Canvas canvas) {
         if (material == null || !material.draw(canvas)) super.draw(canvas);
         else super.onDrawForeground(canvas);
-        reportStatus();
+        if (material != null) reportStatus();
     }
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
         return presented && options != null && options.active && isEnabled() && super.dispatchTouchEvent(event);
@@ -235,7 +241,11 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
         super.onRtlPropertiesChanged(direction); if (material != null) material.directionChanged();
     }
     @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); bind(); scheduleLayout(); }
-    @Override protected void onDetachedFromWindow() { removeCallbacks(layoutChildren); pendingLayout = false; unbind(); super.onDetachedFromWindow(); }
+    @Override protected void onDetachedFromWindow() {
+        removeCallbacks(layoutChildren); pendingLayout = false;
+        unbind(); lastStatus = null;
+        super.onDetachedFromWindow();
+    }
     @Override public void onStartTemporaryDetach() { if (material != null) material.startTemporaryDetach(); super.onStartTemporaryDetach(); }
     @Override public void onFinishTemporaryDetach() { super.onFinishTemporaryDetach(); if (material != null) material.finishTemporaryDetach(); }
     @Override protected void onVisibilityChanged(View view, int visibility) {
@@ -249,7 +259,9 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
     }
     @Override public void close() {
         if (closed) return;
-        closed = true; listener = null; removeCallbacks(layoutChildren); clear();
+        closed = true; listener = null;
+        removeCallbacks(layoutChildren); removeCallbacks(report);
+        clear();
     }
 
     // Some framework parents lay out only their managed children. A prop change
@@ -348,13 +360,26 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
             ControlOptions.Item item = config.items[index];
             setText(item.text); setTextSize(config.textSize);
             setCompoundDrawablesWithIntrinsicBounds(null, item.icon, null, null);
+            int selected = config.appearance.selectedContentColor, normal = config.appearance.contentColor;
+            if (!item.enabled) {
+                // The lens draws the label directly, bypassing View alpha. Both text
+                // and icon must carry the disabled opacity into the content mask.
+                TypedValue value = new TypedValue();
+                float opacity = getContext().getTheme().resolveAttribute(android.R.attr.disabledAlpha, value, true)
+                    && value.type == TypedValue.TYPE_FLOAT ? value.getFloat() : .5f;
+                selected = dim(selected, opacity); normal = dim(normal, opacity);
+            }
             setTextColor(new ColorStateList(new int[][] {{android.R.attr.state_selected}, {}},
-                new int[] {config.appearance.selectedContentColor, config.appearance.contentColor}));
+                new int[] {selected, normal}));
             setCompoundDrawableTintList(getTextColors());
             setSelected(config.selected == index);
             setFocusable(config.selection()); setClickable(config.selection());
             setImportantForAccessibility(config.selection() || !config.clickable ? IMPORTANT_FOR_ACCESSIBILITY_YES : IMPORTANT_FOR_ACCESSIBILITY_NO);
             setBackground(config.selection() ? feedback(null, config.appearance.contentColor) : null);
+        }
+        private static int dim(int color, float opacity) {
+            int alpha = Math.round(Color.alpha(color) * Math.max(0, Math.min(1, opacity)));
+            return (color & 0x00FFFFFF) | (alpha << 24);
         }
         @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
             super.onLayout(changed, left, top, right, bottom);

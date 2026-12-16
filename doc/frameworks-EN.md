@@ -140,6 +140,9 @@ for each label. Text may contain up to 1024 UTF-16 code units. The optional
 icon names an Android drawable with intrinsic dimensions from your application.
 Use `tools:keep` to preserve dynamically referenced resources when shrinking.
 The entire configuration is limited to 32768 UTF-16 code units.
+Set an individual item's `enabled` to false to disable it. Text and icon
+opacity follow the Android theme's `disabledAlpha`, defaulting to half the
+original opacity when unspecified. Other choices remain available.
 
 ## Events and fallback
 
@@ -157,6 +160,9 @@ The index is -1 for an ordinary surface.
 - `status` reports rendering transitions. Only `RENDERED` indicates enhanced
   output. Other outcomes include `NOT_READY`, `DISABLED`, `UNSUPPORTED`,
   `BUDGET_EXCEEDED`, `POLICY_RESTRICTED` and `FAILED`.
+  Clearing a mounted control sets its status to `NOT_READY` and its index to
+  -1. Asynchronous notifications report the latest transition. Repeated clears
+  do not duplicate events, and unmounting cancels pending notifications.
 
 Enhancement requires API 33+ and hardware acceleration. Native content and
 enabled click targets remain available during fallback. Framework controls
