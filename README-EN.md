@@ -11,6 +11,8 @@ Applications own content, effective appearance, actions and navigation.
 - Ordinary surfaces need no selected item and can use a capsule, circle or
   uniformly rounded rectangle. Selection binding uses horizontal equal-width
   native children.
+- Horizontal selectors commit the lens preview target on release by default.
+  Hosts can require release inside the control or select the item under the finger.
 - On Android, one optical engine, default composition and spring parameters apply across
   surfaces, without recipes selected by component category.
 - On Android, backgrounds are explicit. Surfaces subscribe independently and share the

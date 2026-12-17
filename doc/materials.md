@@ -121,7 +121,10 @@ release invokes one native child click; the native handler calls `syncSelection`
 to accept the result. Cancellation, lost focus, hiding, disabled destinations or
 an unaccepted native click restores the committed selection. RTL and pointer
 handoff preserve the same state contract. The optional vertical-scroll arbitration
-changes input ownership only, never the optical recipe.
+changes input ownership only, never the optical recipe. The release policy
+uses the final active pointer in local coordinates. The preview target follows
+accumulated travel from the grab point. Direct item hits use the laid-out
+child rectangles, independent of parallax, window constraints and lens scale.
 
 The host owns text measurement and reflow. Keep long labels and large fonts
 readable; when a selector reflows vertically or needs unequal slots, use native

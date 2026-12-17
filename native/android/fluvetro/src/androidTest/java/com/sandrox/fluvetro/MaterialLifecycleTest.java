@@ -326,6 +326,73 @@ public final class MaterialLifecycleTest {
         } finally { finish(host); }
     }
 
+    @Test public void releasePoliciesUseFinalPointerAndUnscaledLayoutInBothDirections() throws Exception {
+        MaterialTestActivity host = start();
+        try {
+            MaterialTestActivity.Choices group = host.choices;
+            awaitReady(host);
+            for (int direction : new int[] {View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL}) {
+                main(() -> { group.setLayoutDirection(direction); group.getChildAt(0).performClick(); });
+                await(() -> group.material.isMaterialReady() && !group.material.motion.running());
+                main(() -> {
+                    GlassSelection binding = group.material;
+                    View first = group.getChildAt(0), second = group.getChildAt(1);
+                    float y = group.getHeight() / 2f;
+                    int before = group.commits;
+                    binding.setDragReleasePolicy(GlassSelection.DragReleasePolicy.INSIDE);
+                    for (float outside : new float[] {-1, group.getHeight()}) {
+                        touch(group, MotionEvent.ACTION_DOWN, 0, y);
+                        touch(group, MotionEvent.ACTION_MOVE, 1, y);
+                        touch(group, MotionEvent.ACTION_UP, 1, outside);
+                    }
+                    touch(group, MotionEvent.ACTION_DOWN, 0, y);
+                    touch(group, MotionEvent.ACTION_MOVE, 1, y);
+                    touchAt(group, MotionEvent.ACTION_UP, direction == View.LAYOUT_DIRECTION_RTL ? -1 : group.getWidth(), y);
+                    assertEquals(before, group.commits);
+                    assertFalse(binding.isPreviewing());
+
+                    touch(group, MotionEvent.ACTION_DOWN, 0, y);
+                    touch(group, MotionEvent.ACTION_MOVE, 1, y);
+                    touch(group, MotionEvent.ACTION_MOVE, 1, -y);
+                    assertTrue(binding.isPreviewing());
+                    assertEquals(1, binding.previewTargetIndex());
+                    binding.setDragReleasePolicy(GlassSelection.DragReleasePolicy.INSIDE);
+                    touch(group, MotionEvent.ACTION_UP, 1, 0);
+                    assertEquals(1, binding.selectedIndex());
+                    assertEquals(before + 1, group.commits);
+
+                    touch(group, MotionEvent.ACTION_DOWN, 1, y);
+                    touch(group, MotionEvent.ACTION_MOVE, 2, y);
+                    binding.setDragReleasePolicy(GlassSelection.DragReleasePolicy.HIT_ITEM);
+                    assertFalse(binding.isPreviewing());
+                    touch(group, MotionEvent.ACTION_UP, 2, y);
+                    touch(group, MotionEvent.ACTION_DOWN, 1, y);
+                    touch(group, MotionEvent.ACTION_MOVE, 2, y);
+                    touch(group, MotionEvent.ACTION_UP, 2, first.getBottom());
+                    first.setEnabled(false);
+                    touch(group, MotionEvent.ACTION_DOWN, 1, y);
+                    touch(group, MotionEvent.ACTION_MOVE, 0, y);
+                    touch(group, MotionEvent.ACTION_UP, 0, y);
+                    first.setEnabled(true);
+                    assertEquals(before + 1, group.commits);
+                    assertEquals(1, binding.selectedIndex());
+
+                    // Cross the item edge without moving the preview by half a slot.
+                    boolean rtl = direction == View.LAYOUT_DIRECTION_RTL;
+                    float edge = rtl ? second.getRight() : second.getLeft();
+                    float offset = second.getWidth() * (rtl ? -.18f : .18f);
+                    touchAt(group, MotionEvent.ACTION_DOWN, edge + offset, y);
+                    touchAt(group, MotionEvent.ACTION_MOVE, edge - offset, y);
+                    touchAt(group, MotionEvent.ACTION_MOVE, edge - offset, y);
+                    assertEquals(1, binding.previewTargetIndex());
+                    touchAt(group, MotionEvent.ACTION_UP, edge - offset, first.getTop());
+                    assertEquals(0, binding.selectedIndex());
+                    assertEquals(before + 2, group.commits);
+                });
+            }
+        } finally { finish(host); }
+    }
+
     @Test public void resolvingTheSameLayoutDirectionKeepsSelectionInputLive() throws Exception {
         MaterialTestActivity host = start();
         try {
@@ -520,8 +587,13 @@ public final class MaterialLifecycleTest {
         assertTrue(committed.await(5, TimeUnit.SECONDS));
     }
     private static void touch(MaterialTestActivity.Choices group, int action, int index, float y) {
-        View child = group.getChildAt(index); long now = SystemClock.uptimeMillis();
-        MotionEvent event = MotionEvent.obtain(now, now, action, child.getLeft() + child.getWidth() / 2f, y, 0);
+        View child = group.getChildAt(index);
+        touchAt(group, action, child.getLeft() + child.getWidth() / 2f, y);
+    }
+
+    private static void touchAt(MaterialTestActivity.Choices group, int action, float x, float y) {
+        long now = SystemClock.uptimeMillis();
+        MotionEvent event = MotionEvent.obtain(now, now, action, x, y, 0);
         try { group.dispatchTouchEvent(event); }
         finally { event.recycle(); }
     }

@@ -19,7 +19,17 @@ public struct GlassOptions {
         case selection([GlassLabel], selected: Int, allowVerticalScroll: Bool = false)
     }
 
+    public enum DragReleasePolicy: String {
+        /// Commit the logical preview target, even outside the control.
+        case preview
+        /// Commit the preview target only within the original control bounds.
+        case inside
+        /// Commit the item under the release point, excluding control padding.
+        case hitItem
+    }
+
     public var content: Content
+    public var dragReleasePolicy: DragReleasePolicy = .preview
     public var dark: Bool
     public var color: UIColor
     public var selectedColor: UIColor
@@ -59,6 +69,8 @@ public struct GlassOptions {
             guard (2...32).contains(items.count), items.indices.contains(selected) else {
                 throw Invalid("Expected 2 to 32 items and a valid selected index")
             }
+        } else if dragReleasePolicy != .preview {
+            throw Invalid("A drag release policy requires a selection")
         }
         for label in labels {
             guard !label.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -130,7 +142,7 @@ extension GlassOptions {
         let object = try JSONSerialization.jsonObject(with: Data(json.utf8))
         let f = try Fields(object, names: ["source", "baseColor", "fallbackColor", "bodyTint", "dark", "color",
             "selectedColor", "radius", "textSize", "active", "enabled", "priority", "allowTextures",
-            "items", "label", "clickable", "selected", "allowVerticalScroll"])
+            "items", "label", "clickable", "selected", "allowVerticalScroll", "dragReleasePolicy"])
         // Android capture metadata travels in shared snapshots. UIKit composites the actual view hierarchy.
         guard try f.string("source").range(of: #"\A[A-Za-z0-9_.-]{1,128}\z"#, options: .regularExpression) != nil
         else { throw Invalid("Invalid source name") }
@@ -146,7 +158,8 @@ extension GlassOptions {
                   let selected = Int(exactly: try f.number("selected")) else { throw Invalid("Invalid selection") }
             content = try .selection(items.map(Fields.label), selected: selected, allowVerticalScroll: f.flag("allowVerticalScroll", false))
         } else {
-            guard f.values["selected"] == nil, f.values["allowVerticalScroll"] == nil else { throw Invalid("Selection requires items") }
+            guard f.values["selected"] == nil, f.values["allowVerticalScroll"] == nil,
+                  f.values["dragReleasePolicy"] == nil else { throw Invalid("Selection requires items") }
             if let label = f.values["label"] {
                 content = try .label(Fields.label(label), clickable: f.flag("clickable", true))
             } else {
@@ -156,6 +169,12 @@ extension GlassOptions {
         }
         try self.init(content, dark: f.flag("dark"), color: f.color("color"), selectedColor: f.color("selectedColor"),
                       fallbackColor: f.color("fallbackColor"))
+        if f.values["dragReleasePolicy"] != nil {
+            guard let policy = DragReleasePolicy(rawValue: try f.string("dragReleasePolicy")) else {
+                throw Invalid("Expected dragReleasePolicy preview, inside or hitItem")
+            }
+            dragReleasePolicy = policy
+        }
         if f.values["bodyTint"] != nil { bodyTint = try f.color("bodyTint") }
         if f.values["radius"] != nil { radius = try f.number("radius") }
         if f.values["textSize"] != nil { textSize = try f.number("textSize") }

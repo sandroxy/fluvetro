@@ -12,10 +12,19 @@ import java.util.Objects;
 /**
  * Optional horizontal, equal-slot selection binding over native child controls.
  * The owner supplies content and calls syncSelection from its native click or
- * checked-change handler. Dragging previews only; release invokes one child's
+ * checked-change handler. Dragging previews only; a valid release invokes one child's
  * performClick. Vertical scrolling may be given priority without changing optics.
  */
 public final class GlassSelection extends GlassMaterial {
+    public enum DragReleasePolicy {
+        /** Commit the logical preview target, even outside the group. */
+        PREVIEW,
+        /** Commit the preview target only within the group's original bounds. */
+        INSIDE,
+        /** Commit the child under the release point, excluding group padding. */
+        HIT_ITEM
+    }
+
     public interface Content {
         /** Draw only this child's native label/icon in child-local coordinates. */
         void drawLabel(Canvas canvas, int index);
@@ -24,6 +33,7 @@ public final class GlassSelection extends GlassMaterial {
     private final Content content;
     private final boolean allowVerticalScroll;
     private final SelectionMotion selection;
+    private DragReleasePolicy dragReleasePolicy = DragReleasePolicy.PREVIEW;
     private final Paint focus = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final PathInterpolator easeOut = new PathInterpolator(0, 0, .58f, 1);
     private boolean initialized, pending, dragging, parentClaimed;
@@ -42,6 +52,14 @@ public final class GlassSelection extends GlassMaterial {
     public int selectedIndex() { return selection.selected(); }
     public int previewTargetIndex() { return selection.destination(); }
     public boolean isPreviewing() { return selection.held(); }
+
+    /** Changing the policy during a drag cancels that gesture without clicking a child. */
+    public void setDragReleasePolicy(DragReleasePolicy policy) {
+        GlassSession.requireMainThread();
+        if (dragReleasePolicy == policy) return;
+        dragReleasePolicy = Objects.requireNonNull(policy, "policy");
+        if (selection.held()) cancelGesture();
+    }
 
     /** Synchronizes committed native state; this does not invoke a click or an application callback. */
     public void syncSelection(int index) {
@@ -190,9 +208,10 @@ public final class GlassSelection extends GlassMaterial {
             case MotionEvent.ACTION_UP:
                 int released = event.findPointerIndex(pointer);
                 if (selection.held() && released >= 0) {
-                    dragTo(event.getX(released));
-                    int destination = selection.destination();
-                    View child = group.getChildAt(destination);
+                    float x = event.getX(released);
+                    dragTo(x);
+                    int destination = releaseIndex(x, event.getY(released));
+                    View child = destination < 0 ? null : group.getChildAt(destination);
                     if (child == null || !child.isEnabled() || child.getVisibility() != View.VISIBLE
                         || contentAvailability() != BackdropSource.Availability.READY) { cancelGesture(); return true; }
                     selection.settle(destination, getHeight() / density); clearPointer();
@@ -205,6 +224,18 @@ public final class GlassSelection extends GlassMaterial {
             case MotionEvent.ACTION_CANCEL: cancelGesture(); return true;
             default: return true;
         }
+    }
+
+    private int releaseIndex(float x, float y) {
+        if (dragReleasePolicy == DragReleasePolicy.PREVIEW) return selection.destination();
+        if (x < 0 || x >= group.getWidth() || y < 0 || y >= group.getHeight()) return -1;
+        if (dragReleasePolicy == DragReleasePolicy.INSIDE) return selection.destination();
+        // Layout coordinates already account for RTL and integer slot rounding.
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View item = group.getChildAt(i);
+            if (x >= item.getLeft() && x < item.getRight() && y >= item.getTop() && y < item.getBottom()) return i;
+        }
+        return -1;
     }
 
     private boolean hitSelection(View current, float x) {

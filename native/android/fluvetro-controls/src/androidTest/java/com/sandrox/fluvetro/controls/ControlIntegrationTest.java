@@ -223,6 +223,46 @@ public final class ControlIntegrationTest {
         });
     }
 
+    @Test public void changingReleasePolicyPreservesChildrenAndRejectsInvalidSnapshots() throws Exception {
+        String inside = "{\"dragReleasePolicy\":\"inside\"," + SELECTOR.substring(1);
+        main(() -> {
+            View original = host.choices.getChildAt(0);
+            host.choices.configure(inside);
+            for (String value : new String[] {"true", "null", "\"hititem\""}) {
+                host.choices.configure("{\"dragReleasePolicy\":" + value + "," + SELECTOR.substring(1));
+            }
+            host.choices.configure("{\"dragReleasePolicy\":\"preview\"," + ACTION.substring(1));
+            assertEquals(4, Collections.frequency(host.events, "error:0:INVALID_CONFIGURATION"));
+            touch(MotionEvent.ACTION_DOWN, 0);
+            touch(MotionEvent.ACTION_MOVE, 1);
+            touch(MotionEvent.ACTION_UP, 1, -1);
+            assertTrue(original.isSelected());
+            touch(MotionEvent.ACTION_DOWN, 0);
+            touch(MotionEvent.ACTION_MOVE, 1);
+            host.choices.configure(inside.replace("inside", "hitItem"));
+            touch(MotionEvent.ACTION_UP, 1);
+            assertTrue(original.isSelected());
+            assertSame(original, host.choices.getChildAt(0));
+        });
+        frame();
+        main(() -> {
+            touch(MotionEvent.ACTION_DOWN, 0);
+            touch(MotionEvent.ACTION_MOVE, 1);
+            touch(MotionEvent.ACTION_UP, 1, 1);
+            assertTrue(host.choices.getChildAt(0).isSelected());
+            host.choices.configure(inside);
+            touch(MotionEvent.ACTION_DOWN, 0);
+            touch(MotionEvent.ACTION_MOVE, 1);
+            touch(MotionEvent.ACTION_UP, 1, 1);
+            assertEquals(1, Collections.frequency(host.events, "change:1:RENDERED"));
+            host.choices.configure(SELECTOR);
+            touch(MotionEvent.ACTION_DOWN, 0);
+            touch(MotionEvent.ACTION_MOVE, 2);
+            touch(MotionEvent.ACTION_UP, 2, -1);
+            assertEquals(1, Collections.frequency(host.events, "change:2:RENDERED"));
+        });
+    }
+
     @Test public void groupDisableDimsSelectedAndUnselectedLabelsAndRestoresOnResume() throws Exception {
         main(() -> {
             host.choices.configure(SELECTOR);
@@ -437,8 +477,11 @@ public final class ControlIntegrationTest {
     }
 
     private void touch(int action, int index) {
+        touch(action, index, host.choices.getHeight() / 2f);
+    }
+    private void touch(int action, int index, float y) {
         View child = host.choices.getChildAt(index); long now = SystemClock.uptimeMillis();
-        MotionEvent event = MotionEvent.obtain(now, now, action, child.getLeft() + child.getWidth() / 2f, host.choices.getHeight() / 2f, 0);
+        MotionEvent event = MotionEvent.obtain(now, now, action, child.getLeft() + child.getWidth() / 2f, y, 0);
         try { host.choices.dispatchTouchEvent(event); } finally { event.recycle(); }
     }
     private static void main(Runnable action) { InstrumentationRegistry.getInstrumentation().runOnMainSync(action); }

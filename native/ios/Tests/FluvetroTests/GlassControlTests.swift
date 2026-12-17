@@ -78,6 +78,63 @@ final class GlassControlTests: XCTestCase {
         XCTAssertEqual(view.selectedIndex, 0)
     }
 
+    @MainActor func testDragReleaseUsesControlBoundsOrActualItemFrame() throws {
+        let view = GlassControl(frame: CGRect(x: 0, y: 0, width: 384, height: 62))
+        let labels = ["A", "B", "C", "D"].map { GlassLabel($0) }
+        var options = GlassOptions(.selection(labels, selected: 0), dark: false, color: .black,
+                                   selectedColor: .blue, fallbackColor: .white)
+        XCTAssertEqual(options.dragReleasePolicy, .preview)
+        for direction in [UISemanticContentAttribute.forceLeftToRight, .forceRightToLeft] {
+            view.semanticContentAttribute = direction
+            let rtl = direction == .forceRightToLeft
+            let target: CGFloat = rtl ? 239 : 145
+            let overThird = CGPoint(x: rtl ? 185 : 199, y: 31)
+            let outside = [CGPoint(x: target, y: -1), CGPoint(x: target, y: 62),
+                           CGPoint(x: -1, y: 31), CGPoint(x: 384, y: 31)]
+            for policy in [GlassOptions.DragReleasePolicy.preview, .inside, .hitItem] {
+                options.dragReleasePolicy = policy
+                try view.apply(options)
+                view.setNeedsLayout()
+                view.layoutIfNeeded()
+                for point in outside {
+                    XCTAssertEqual(view.releaseIndex(at: point, previewCenter: target), policy == .preview ? 1 : 0)
+                }
+                for point in [CGPoint(x: target, y: 0), CGPoint(x: target, y: 58), CGPoint(x: 382, y: 31)] {
+                    XCTAssertEqual(view.releaseIndex(at: point, previewCenter: target), policy == .hitItem ? 0 : 1)
+                }
+                XCTAssertEqual(view.releaseIndex(at: CGPoint(x: target, y: 4), previewCenter: target), 1)
+                XCTAssertEqual(view.releaseIndex(at: overThird, previewCenter: target), policy == .hitItem ? 2 : 1)
+                let edge = CGPoint(x: 192, y: 31)
+                XCTAssertEqual(view.releaseIndex(at: edge, previewCenter: target), policy == .hitItem && !rtl ? 2 : 1)
+            }
+        }
+        options.content = .surface
+        XCTAssertThrowsError(try view.apply(options))
+        XCTAssertEqual(view.selectedIndex, 0)
+    }
+
+    @MainActor func testDragReleaseSnapshotValidationAndDefaultRestoration() throws {
+        let view = GlassControl(frame: CGRect(x: 0, y: 0, width: 384, height: 62))
+        let selection = "{\(fields)," + ##""items":["A","B"],"selected":0"##
+        var errors = 0
+        view.onEvent = { kind, _, _, _, _ in if kind == "error" { errors += 1 } }
+        let point = CGPoint(x: 300, y: 2)
+        for policy in ["preview", "inside", "hitItem"] {
+            view.configure(selection + ",\"dragReleasePolicy\":\"\(policy)\"}")
+            view.layoutIfNeeded()
+            XCTAssertEqual(view.releaseIndex(at: point, previewCenter: 290), policy == "hitItem" ? 0 : 1)
+        }
+        XCTAssertEqual(errors, 0)
+        for raw in ["true", "null", "\"hititem\""] {
+            view.configure(selection + ",\"dragReleasePolicy\":\(raw)}")
+        }
+        view.configure("{\(fields),\"label\":\"Open\",\"dragReleasePolicy\":\"preview\"}")
+        XCTAssertEqual(errors, 4)
+        XCTAssertEqual(view.releaseIndex(at: point, previewCenter: 290), 0)
+        view.configure(selection + "}")
+        XCTAssertEqual(view.releaseIndex(at: CGPoint(x: 300, y: -1), previewCenter: 290), 1)
+    }
+
     @MainActor func testViewHierarchyAndSystemFallback() async throws {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 350, height: 600))
         window.rootViewController = UIViewController()

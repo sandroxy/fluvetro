@@ -114,11 +114,25 @@ when it returns `false`.
 `GlassSelection` binds at least two horizontal equal-width native children, with
 4 dp insets on all sides of the container. Supply each child's native-content
 drawing callback. Native children retain click ownership; their click or checked
-handler calls `syncSelection(index)` to synchronize committed state. Drag release
+handler calls `syncSelection(index)` to synchronize committed state. A valid drag release
 invokes one native `performClick`. An unaccepted preview returns to the committed
 selection. While the lens settles, a new drag can start on the moving lens or
 the selected native child. `allowVerticalScroll` controls scroll arbitration
 without changing optical parameters.
+
+Use `selection.setDragReleasePolicy(GlassSelection.DragReleasePolicy.INSIDE)`
+to cancel releases outside the control.
+
+| Policy | Result on release |
+| --- | --- |
+| `PREVIEW` (default) | Commit the logical preview target even outside the control. |
+| `INSIDE` | Commit that target inside the original control rectangle, including its 4 dp padding. Cancel outside. |
+| `HIT_ITEM` | Commit the native child under the finger. Cancel in padding or outside. |
+
+Only the final point matters. A drag can leave and return. The enlarged lens
+does not expand the hit area. A disabled target, cancellation or a policy
+change during a drag restores the selection without a click. Ordinary taps
+and accessibility actions keep their native behavior.
 
 Selection binding does not own native text layout. Preserve full content and
 native drawing when long labels or large fonts require vertical reflow. The

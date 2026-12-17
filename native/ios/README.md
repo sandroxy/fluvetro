@@ -61,8 +61,21 @@ Use `clear()` to withdraw a configuration and `close()` to end ownership.
 Press the selected item and drag horizontally. The lens can span two items.
 While it moves, the portions of each icon and title under the lens take the
 selected color, grow and bend into separate color channels near the rim.
-The original buttons retain their touch and accessibility targets. Release
-over an enabled item to commit. Cancelling keeps the previous selection.
+The original buttons retain their touch and accessibility targets.
+
+Set `options.dragReleasePolicy` before applying selection options.
+
+| Policy | Result on release |
+| --- | --- |
+| `.preview` (default) | Commit the logical preview target even outside the control. |
+| `.inside` | Commit that target inside the original control bounds, including the 4 pt inset. Cancel outside. |
+| `.hitItem` | Commit the button whose frame contains the final point. Cancel in the inset or outside. |
+
+Starting near an item's edge can put the finger over a different item before
+the lens changes target. Only the final point matters, so a drag can leave
+and return. A disabled target, cancellation or a policy change during a drag
+restores the selection without a `change` event. Taps and accessibility
+actions are unaffected.
 
 With system glass and motion enabled, UIKit draws a shared outer contour
 around the bar and the expanded lens. Metal refracts the inset panel, its

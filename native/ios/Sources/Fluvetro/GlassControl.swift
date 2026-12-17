@@ -97,7 +97,8 @@ import UIKit
         let sameInk = options?.matchesInk(next) == true
         let move = selectedIndex >= 0 && next.index != selectedIndex && next.index >= 0
         let animate = move && !dragging && sameInk && enabled(next) && canPreview
-        if !sameInk || !enabled(next) || (move && !animate) { interrupt() }
+        if !sameInk || !enabled(next) || (move && !animate)
+            || (dragging && options?.dragReleasePolicy != next.dragReleasePolicy) { interrupt() }
         previewFailed = false
         if animate { beginPreview() }
         options = next
@@ -382,7 +383,7 @@ import UIKit
 
     @objc private func drag() {
         guard buttons.indices.contains(selectedIndex), !stacked else { return }
-        let x = pan.location(in: self).x
+        let point = pan.location(in: self)
         switch pan.state {
         case .began, .changed:
             if !dragging {
@@ -390,17 +391,26 @@ import UIKit
                 dragging = true
                 beginPreview()
             }
-            advanceDrag(to: x)
+            advanceDrag(to: point.x)
         case .ended, .cancelled, .failed:
             guard dragging else { return }
-            if pan.state == .ended { advanceDrag(to: x) }
+            if pan.state == .ended { advanceDrag(to: point.x) }
             dragging = false
             // Window constraints and panel parallax affect only the presentation. They
             // must never move the boundary at which a release changes the selection.
             let position = preview?.targetCenter ?? lens.center.x
-            commit(pan.state == .ended ? releaseIndex(at: position) : selectedIndex)
+            commit(pan.state == .ended ? releaseIndex(at: point, previewCenter: position) : selectedIndex)
         default: break
         }
+    }
+
+    func releaseIndex(at point: CGPoint, previewCenter: CGFloat) -> Int {
+        let policy = options?.dragReleasePolicy ?? .preview
+        guard policy == .preview || bounds.contains(point) else { return selectedIndex }
+        if policy == .hitItem {
+            return buttons.first { $0.frame.contains(point) }?.tag ?? selectedIndex
+        }
+        return releaseIndex(at: previewCenter)
     }
 
     /// Android rounds the logical item position up at an exact midpoint, including in RTL.

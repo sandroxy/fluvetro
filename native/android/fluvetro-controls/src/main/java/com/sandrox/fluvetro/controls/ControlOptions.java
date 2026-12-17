@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import com.sandrox.fluvetro.GlassAppearance;
+import com.sandrox.fluvetro.GlassSelection.DragReleasePolicy;
 import com.sandrox.fluvetro.RecordingBudget;
 import java.util.Arrays;
 import java.util.Iterator;
@@ -21,6 +22,7 @@ final class ControlOptions {
     final boolean allowTextures;
     final float radius, textSize;
     final boolean enabled, active, allowVerticalScroll, clickable;
+    final DragReleasePolicy dragReleasePolicy;
     final Item[] items;
 
     static final class Item {
@@ -60,7 +62,8 @@ final class ControlOptions {
         if (!(value instanceof JSONObject) || tokener.nextClean() != 0) throw new IllegalArgumentException("Expected one configuration object");
         JSONObject options = (JSONObject) value;
         fields(options, "source", "baseColor", "fallbackColor", "bodyTint", "dark", "color", "selectedColor", "radius",
-            "textSize", "enabled", "active", "allowTextures", "priority", "allowVerticalScroll", "clickable", "label", "items", "selected");
+            "textSize", "enabled", "active", "allowTextures", "priority", "allowVerticalScroll", "dragReleasePolicy",
+            "clickable", "label", "items", "selected");
         source = sourceName(string(options, "source"));
         allowTextures = flag(options, "allowTextures", false);
         switch (options.has("priority") ? string(options, "priority") : "normal") {
@@ -78,6 +81,12 @@ final class ControlOptions {
         textSize = options.has("textSize") ? number(options, "textSize", 1, 256) : 14;
         enabled = flag(options, "enabled", true); active = flag(options, "active", true);
         allowVerticalScroll = flag(options, "allowVerticalScroll", false);
+        switch (options.has("dragReleasePolicy") ? string(options, "dragReleasePolicy") : "preview") {
+            case "preview": dragReleasePolicy = DragReleasePolicy.PREVIEW; break;
+            case "inside": dragReleasePolicy = DragReleasePolicy.INSIDE; break;
+            case "hitItem": dragReleasePolicy = DragReleasePolicy.HIT_ITEM; break;
+            default: throw new IllegalArgumentException("Expected dragReleasePolicy preview, inside or hitItem");
+        }
         if (options.has("items")) {
             if (options.has("label") || options.has("clickable")) throw new IllegalArgumentException("Use items without label or clickable");
             JSONArray labels = options.getJSONArray("items");
@@ -90,7 +99,9 @@ final class ControlOptions {
             items = new Item[labels.length()];
             for (int i = 0; i < items.length; i++) items[i] = new Item(context, labels.get(i));
         } else {
-            if (options.has("selected") || options.has("allowVerticalScroll")) throw new IllegalArgumentException("Selection requires items");
+            if (options.has("selected") || options.has("allowVerticalScroll") || options.has("dragReleasePolicy")) {
+                throw new IllegalArgumentException("Selection requires items");
+            }
             selected = -1;
             items = options.has("label") ? new Item[] {new Item(context, options.get("label"))} : new Item[0];
             clickable = flag(options, "clickable", items.length > 0);

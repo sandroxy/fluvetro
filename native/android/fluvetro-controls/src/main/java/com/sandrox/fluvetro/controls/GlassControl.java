@@ -112,7 +112,11 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
             material.setAppearance(options.appearance);
             applyGeometry();
             updatePresentation();
-            if (material instanceof GlassSelection) ((GlassSelection) material).syncSelection(selected);
+            if (material instanceof GlassSelection) {
+                GlassSelection binding = (GlassSelection) material;
+                binding.setDragReleasePolicy(options.dragReleasePolicy);
+                binding.syncSelection(selected);
+            }
         }
         requestLayout(); invalidate(); scheduleLayout();
     }
@@ -157,6 +161,7 @@ public final class GlassControl extends LinearLayout implements AutoCloseable {
         if (options.selection()) {
             GlassSelection binding = new GlassSelection(this, root.session, source, options.appearance, options.items.length,
                 options.allowVerticalScroll, (canvas, index) -> ((Label) getChildAt(index)).drawLabel(canvas));
+            binding.setDragReleasePolicy(options.dragReleasePolicy);
             binding.syncSelection(selected); material = binding;
         } else {
             material = new GlassSurface(this, root.session, source, options.appearance, this::drawContent);
