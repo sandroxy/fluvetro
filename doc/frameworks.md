@@ -145,6 +145,7 @@ Uni 在同一个定位容器中先放普通玻璃，再放同位置、同尺寸�
 | `label`、`clickable` | 省略标签得到空表面。有标签时默认可点击，传 false 仅显示内容。 |
 | `items`、`selected` | 2 至 32 项和从 0 开始的有效选中下标。与 `label`、`clickable` 互斥。 |
 | `allowVerticalScroll` | 仅用于选择器，默认 false。放入纵向滚动父容器时设为 true。 |
+| `dragReleasePolicy` | 仅用于选择器。可选 `preview`（默认）、`inside`、`hitItem`，区分大小写。 |
 
 标签可以是非空字符串或 `{"text":"Open","enabled":true,"icon":"ic_open"}`。文字最多
 1024 个 UTF-16 单元。可选图标使用应用自有、具有固有尺寸的 Android drawable 名称。
@@ -152,6 +153,18 @@ Uni 在同一个定位容器中先放普通玻璃，再放同位置、同尺寸�
 将某一项的 `enabled` 设为 false 可禁用该项。iOS 图标使用宿主图片资源名或 `system:star.fill` 这样的系统符号名。按平台选择可用的名称。
 Android 文字和图标按主题的
 `disabledAlpha` 降低不透明度，缺省时使用原值的 50%。选择器的其他项仍可操作。
+
+### 拖动松手
+
+在 RN 的 `options` 或 Uni 的配置对象中，将 `dragReleasePolicy` 与 `items`、`selected` 放在同一层。
+
+- `preview` 按透镜的逻辑预览目标提交，即使在控件外松手。
+- `inside` 只在控件原始矩形内提交预览目标，包含四周的 4 dp（iOS 为 4 pt）内边距。适合需要拖出取消的导航栏。
+- `hitItem` 按松手点所在的原生选项提交。在内边距、栏外或禁用项上松手会取消。
+
+从选项边缘开始短拖，手指可能先于透镜跨到下一项。三种策略只在松手时判断，拖出再返回仍可继续选择。
+目标不可用、系统取消手势或拖动中切换策略时保留原项，不发送 `change`。
+策略只作用于原生横向拖动，不改变普通点击、无障碍操作或纵向滚动让路。
 
 ## 事件与回退
 

@@ -4,6 +4,8 @@ import Control, {type Payload} from './FluvetroControlNativeComponent';
 import Marker from './FluvetroSourceNativeComponent';
 
 export type GlassLabel = string | {text: string; enabled?: boolean; icon?: string};
+/** Commit the preview anywhere, require release inside the control, or hit the item under the finger. */
+export type DragReleasePolicy = 'preview' | 'inside' | 'hitItem';
 export type GlassOptions = {
   source: string;
   baseColor: string;
@@ -21,9 +23,19 @@ export type GlassOptions = {
   priority?: 'low' | 'normal' | 'high';
   enabled?: boolean;
 } & (
-  | {items: readonly GlassLabel[]; selected: number; allowVerticalScroll?: boolean; label?: never; clickable?: never}
-  | {items?: never; selected?: never; allowVerticalScroll?: never; label: GlassLabel; clickable?: boolean}
-  | {items?: never; selected?: never; allowVerticalScroll?: never; label?: never; clickable?: false}
+  | {
+      items: readonly GlassLabel[];
+      selected: number;
+      allowVerticalScroll?: boolean;
+      /** Defaults to 'preview'. Only the final release point is tested. */
+      dragReleasePolicy?: DragReleasePolicy;
+      label?: never;
+      clickable?: never;
+    }
+  | ({items?: never; selected?: never; allowVerticalScroll?: never; dragReleasePolicy?: never} & (
+      | {label: GlassLabel; clickable?: boolean}
+      | {label?: never; clickable?: false}
+    ))
 );
 
 export type GlassEvent = Payload & {kind: 'press' | 'change' | 'layout' | 'status' | 'error'};

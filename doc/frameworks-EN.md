@@ -186,6 +186,7 @@ the last valid configuration intact. An empty string clears the control in Uni.
 | `label`, `clickable` | Omit the label for an empty surface. Labeled surfaces are clickable by default. Pass false to display content only. |
 | `items`, `selected` | Supply 2–32 labels and a valid zero-based index. Omit `label` and `clickable` for a selector. |
 | `allowVerticalScroll` | Selectors only. Defaults to false. Set true in a vertical scrolling parent. |
+| `dragReleasePolicy` | Selectors only. Accepts `preview` (default), `inside` or `hitItem`. Values are case-sensitive. |
 
 Use a nonblank string or `{"text":"Open","enabled":true,"icon":"ic_open"}`
 for each label. Text may contain up to 1024 UTF-16 code units. The optional
@@ -197,6 +198,25 @@ The entire configuration is limited to 32768 UTF-16 code units.
 Set an individual item's `enabled` to false to disable it. Text and icon
 opacity follow the Android theme's `disabledAlpha`, defaulting to half the
 original opacity when unspecified. Other choices remain available.
+
+### Drag release
+
+Set `dragReleasePolicy` alongside `items` and `selected` in React Native
+`options` or the Uni configuration object.
+
+- `preview` commits the logical lens target even outside the control.
+- `inside` commits that target only within the original control rectangle,
+  including the 4 dp (4 pt on iOS) inset. Use this for navigation that
+  lets users cancel by releasing outside the bar.
+- `hitItem` commits the native item under the finger. Releasing in the
+  inset, outside the control or over a disabled item cancels the gesture.
+
+When a drag starts near an edge, the finger can cross into the next item
+before the lens changes target. Only the final point matters, so a drag
+can leave and return. An unavailable target, cancellation or a policy
+change during a drag preserves the selection without sending `change`.
+These rules apply to native horizontal drags. Taps, accessibility actions
+and vertical scroll arbitration are unchanged.
 
 ## Events and fallback
 
