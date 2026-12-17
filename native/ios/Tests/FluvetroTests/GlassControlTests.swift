@@ -110,13 +110,25 @@ final class GlassControlTests: XCTestCase {
         XCTAssertEqual(surface.status, "NOT_READY")
     }
 
+    @MainActor private func foregroundScene() async throws -> UIWindowScene {
+        // Hosted XCTest can start before UIKit has activated the first scene.
+        func active() -> UIWindowScene? {
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                .first { $0.activationState == .foregroundActive }
+        }
+        for _ in 0..<100 {
+            if let scene = active() { return scene }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        return try XCTUnwrap(active())
+    }
+
     @MainActor func testPreviewKeepsNativeControlsAndRestoresThemOnInterruption() async throws {
         guard #available(iOS 26, *), !UIAccessibility.isReduceMotionEnabled,
               !UIAccessibility.isReduceTransparencyEnabled else {
             throw XCTSkip("This test needs the animated system glass mode")
         }
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive })
+        let scene = try await foregroundScene()
         let window = UIWindow(windowScene: scene)
         let root = UIViewController()
         window.rootViewController = root
@@ -124,7 +136,9 @@ final class GlassControlTests: XCTestCase {
         defer { window.isHidden = true }
         let view = GlassControl(frame: CGRect(x: 16, y: 100, width: 382, height: 62))
         root.view.addSubview(view)
-        let items = ["Feed", "Tones", "Actions", "Details"].map { GlassLabel($0, icon: UIImage(systemName: "star.fill")) }
+        let items = ["Feed", "Tones", "Actions", "Details"].enumerated().map { index, title in
+            GlassLabel(title, icon: UIImage(systemName: "star.fill"), enabled: index != 2)
+        }
         var options = GlassOptions(.selection(items, selected: 0), dark: false,
                                    color: .clear, selectedColor: .blue, fallbackColor: .white)
         try view.apply(options)
@@ -138,6 +152,13 @@ final class GlassControlTests: XCTestCase {
         view.layoutIfNeeded()
         let recolored = SelectionPreview.labelMask(control: view, buttons: buttons, scale: 2)
         XCTAssertEqual(try XCTUnwrap(mask.pngData()), try XCTUnwrap(recolored.pngData()))
+        options.color = UIColor.red.withAlphaComponent(0.4)
+        options.selectedColor = UIColor.blue.withAlphaComponent(0.6)
+        try view.apply(options)
+        view.layoutIfNeeded()
+        let translucent = SelectionPreview.labelMask(control: view, buttons: buttons, scale: 2)
+        XCTAssertEqual(try XCTUnwrap(mask.pngData()), try XCTUnwrap(translucent.pngData()))
+        XCTAssertFalse(buttons[2].isEnabled)
         XCTAssertEqual(view.status, "RENDERED")
         first.sendActions(for: .touchDown)
         try await Task.sleep(nanoseconds: 950_000_000)
@@ -165,8 +186,7 @@ final class GlassControlTests: XCTestCase {
               !UIAccessibility.isReduceTransparencyEnabled else {
             throw XCTSkip("This test needs the animated system glass mode")
         }
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive })
+        let scene = try await foregroundScene()
         let window = UIWindow(windowScene: scene)
         let root = UIViewController()
         window.rootViewController = root

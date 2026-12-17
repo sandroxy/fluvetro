@@ -85,9 +85,7 @@ import MetalKit
         text.textColor = .white
         text.numberOfLines = 0
         text.textAlignment = .center
-        let icon = UIImageView()
-        icon.contentMode = .scaleAspectFit
-        icon.tintColor = .white
+        var neutralIcon: UIImageView?
         return UIGraphicsImageRenderer(size: control.bounds.size, format: format).image { context in
             let canvas = context.cgContext
             for button in buttons {
@@ -101,13 +99,27 @@ import MetalKit
                 }
                 if let image = button.currentImage, let view = button.imageView {
                     let rect = view.convert(view.bounds, to: control)
-                    icon.bounds = CGRect(origin: .zero, size: rect.size)
-                    icon.image = image
                     canvas.translateBy(x: rect.minX, y: rect.minY)
-                    icon.layer.render(in: canvas)
+                    // Reuse the resolved symbol at its native layout. A translucent tint
+                    // would bake foreground alpha into the mask before Metal applies it.
+                    if view.alpha == 1, view.tintColor.resolvedColor(with: view.traitCollection).cgColor.alpha == 1 {
+                        view.layer.render(in: canvas)
+                    } else {
+                        let icon = neutralIcon ?? UIImageView()
+                        neutralIcon = icon
+                        icon.contentMode = .scaleAspectFit
+                        icon.tintColor = .white
+                        icon.bounds = CGRect(origin: .zero, size: rect.size)
+                        icon.image = image
+                        icon.layer.render(in: canvas)
+                    }
                 }
                 canvas.restoreGState()
             }
+            // Keep only coverage, independent of either foreground color.
+            canvas.setBlendMode(.sourceIn)
+            canvas.setFillColor(UIColor.white.cgColor)
+            canvas.fill(CGRect(origin: .zero, size: control.bounds.size))
         }
     }
 
