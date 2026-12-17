@@ -64,14 +64,17 @@ selected color, grow and bend into separate color channels near the rim.
 The original buttons retain their touch and accessibility targets. Release
 over an enabled item to commit. Cancelling keeps the previous selection.
 
-With system glass and motion enabled, the bar and lens share one live
-UIKit backdrop. Metal refracts the inset panel, its tint, highlights and
-glyphs together. The clear spaces above and below the inset panel reveal
-the scene and can also show the system glass highlight. The panel follows
-the finger slightly. This shift and any adjustment near the screen edge
-leave the selection boundaries unchanged. Updating the selected index
-with the same appearance retargets the lens without sending a new change
-event.
+With system glass and motion enabled, UIKit draws a shared outer contour
+around the bar and the expanded lens. Metal refracts the inset panel, its
+tint, highlights and glyphs together. The spaces above and below the inset
+panel reveal the scene without a straight bar outline crossing the lens.
+With Increase Contrast enabled, the bar's additional outline follows its
+exposed edges. UIKit controls the brightness of the outer highlight.
+
+The panel follows the finger slightly. This shift and any adjustment near
+the screen edge leave the selection boundaries unchanged. Updating the
+selected index with the same appearance retargets the lens without sending
+a new change event.
 
 Leave room for the expanded lens and shadow, and avoid clipping the parent.
 A stationary lens stops its display link. Hiding the page with

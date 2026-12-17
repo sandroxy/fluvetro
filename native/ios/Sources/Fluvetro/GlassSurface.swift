@@ -29,6 +29,8 @@ import UIKit
     private var light: CAGradientLayer?
     private var pressing = false
     private var selecting = false
+    private var contour: (group: UIVisualEffectView, lens: UIVisualEffectView)?
+    private var contrastRim: ContrastRim?
     private var pressMotion = PressMotion()
     private var clock: CADisplayLink?
     private var lastTime: CFTimeInterval = 0
@@ -38,6 +40,10 @@ import UIKit
         bodyTint ?? UIColor(white: (traitCollection.userInterfaceStyle == .dark ? 18 : 250) / 255, alpha: 0.4)
     }
     private var appliedStyle: MaterialStyle?
+
+    var isSelector = false {
+        didSet { if oldValue != isSelector { updateEffect() } }
+    }
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
@@ -93,6 +99,7 @@ import UIKit
         let oldSize = shadow.bounds.size
         shadow.bounds = CGRect(origin: .zero, size: bounds.size)
         shadow.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        contour?.group.frame = shadow.bounds
         backing.frame = shadow.bounds
         contentView.frame = bounds
         let limit = max(0, min(bounds.height, bounds.width) / 2)
@@ -114,21 +121,51 @@ import UIKit
         if #available(iOS 26, *), next == "RENDERED" {
             let style: MaterialStyle = contrast ? .regular : materialStyle
             if !(backing.effect is UIGlassEffect) || appliedStyle != style {
-                let effect = UIGlassEffect(style: style == .regular ? .regular : .clear)
                 appliedStyle = style
-                // The gesture owner supplies press feedback without changing the touch bounds.
-                effect.isInteractive = false
-                backing.effect = effect
+                backing.effect = glassEffect(style)
+                contour?.lens.effect = glassEffect(style)
             }
         } else if next == "UNSUPPORTED" {
             if !(backing.effect is UIBlurEffect) { backing.effect = UIBlurEffect(style: .systemMaterial) }
         } else {
             backing.effect = nil
         }
+        updateContour(enabled: next == "RENDERED" && isSelector && !UIAccessibility.isReduceMotionEnabled)
         applyTint()
         if status != next {
             status = next
             onStatusChange?(next)
+        }
+    }
+
+    @available(iOS 26, *)
+    private func glassEffect(_ style: MaterialStyle) -> UIGlassEffect {
+        // Give each shape its own configured effect. Reusing the bar's resolved
+        // effect can change the transparency of the moving shape.
+        let effect = UIGlassEffect(style: style == .regular ? .regular : .clear)
+        effect.isInteractive = false
+        return effect
+    }
+
+    /// UIKit should light the union of the two shapes. A separate bar rim would
+    /// show through the clear region between the lens and the refracted panel.
+    private func updateContour(enabled: Bool) {
+        guard enabled != (contour != nil) else { return }
+        if #available(iOS 26, *), enabled, let appliedStyle {
+            let effect = UIGlassContainerEffect()
+            effect.spacing = 0
+            let group = UIVisualEffectView(effect: effect)
+            group.frame = shadow.bounds
+            shadow.addSubview(group)
+            group.contentView.addSubview(backing)
+            let glass = UIVisualEffectView(effect: glassEffect(appliedStyle))
+            glass.isHidden = true
+            group.contentView.addSubview(glass)
+            contour = (group, glass)
+        } else if let contour {
+            shadow.addSubview(backing)
+            contour.group.removeFromSuperview()
+            self.contour = nil
         }
     }
 
@@ -139,23 +176,53 @@ import UIKit
         // During selection the Metal pass composites both tints and their lighting in
         // refracted coordinates. Keep the UIKit backdrop live without tinting twice.
         backing.contentView.backgroundColor = material ? (selecting ? .clear : effectiveTint) : fallbackColor
-        backing.layer.borderWidth = contrast ? 1 : 0
+        backing.layer.borderWidth = contrast && !selecting ? 1 : 0
         backing.layer.borderColor = emphasis.cgColor
+        if contrast && selecting, let glass = contour?.lens {
+            if contrastRim == nil {
+                let rim = ContrastRim(bar: backing)
+                shadow.layer.addSublayer(rim.layer)
+                contrastRim = rim
+            }
+            contrastRim?.layer.strokeColor = emphasis.cgColor
+            contrastRim?.exclude(glass)
+        } else {
+            contrastRim?.layer.removeFromSuperlayer()
+            contrastRim = nil
+        }
         outside.opacity = material ? 0.10 : 0
     }
 
-    func showSelection(progress: CGFloat, offset: CGFloat) {
+    func showSelection(progress: CGFloat, offset: CGFloat, lens: UIView, radius: CGFloat) {
         if !selecting {
             selecting = true
+            if #available(iOS 26, *), let glass = contour?.lens {
+                glass.bounds = lens.bounds
+                glass.center = CGPoint(x: shadow.bounds.midX, y: shadow.bounds.midY)
+                glass.layer.cornerRadius = radius
+                glass.cornerConfiguration = .corners(radius: .fixed(radius))
+                glass.isHidden = false
+            }
             applyTint()
         }
         let scale = 1 + 16 * progress / max(1, bounds.width)
-        shadow.transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: offset, ty: 0)
+        let panel = CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: offset, ty: 0)
+        shadow.transform = panel
+        // Both shapes live under the moving panel. Cancel its transform so the
+        // merged silhouette follows the same center and stretch as the Metal pass.
+        var placement = lens.transform
+        placement.tx = lens.center.x - bounds.midX
+        placement.ty = lens.center.y - bounds.midY
+        if let glass = contour?.lens {
+            glass.transform = placement.concatenating(panel.inverted())
+            contrastRim?.exclude(glass)
+        }
     }
 
     func endSelection() {
         guard selecting else { return }
         selecting = false
+        contour?.lens.isHidden = true
         shadow.transform = .identity
         applyTint()
     }
@@ -273,5 +340,35 @@ import UIKit
         cutout.frame = layer.bounds
         cutout.path = hole.cgPath
         CATransaction.commit()
+    }
+}
+
+/// The accessibility stroke is a separate layer from UIKit's glass highlight.
+/// Trim just its centerline, leaving both the glass and the lens border intact.
+@MainActor private struct ContrastRim {
+    let layer = CAShapeLayer()
+    private let edge: CGPath
+
+    init(bar: UIView) {
+        let r = max(0, bar.layer.cornerRadius - 0.5)
+        edge = CGPath(roundedRect: bar.bounds.insetBy(dx: 0.5, dy: 0.5),
+                      cornerWidth: r, cornerHeight: r, transform: nil)
+        layer.frame = bar.bounds
+        layer.contentsScale = bar.traitCollection.displayScale
+        layer.fillColor = nil
+        layer.lineWidth = 1
+    }
+
+    func exclude(_ lens: UIView) {
+        if #available(iOS 26, *) {
+            var transform = lens.transform
+            transform.tx += lens.center.x
+            transform.ty += lens.center.y
+            let centered = lens.bounds.offsetBy(dx: -lens.bounds.midX, dy: -lens.bounds.midY)
+            let radius = lens.layer.cornerRadius
+            let hole = CGPath(roundedRect: centered, cornerWidth: radius, cornerHeight: radius,
+                              transform: &transform)
+            layer.path = edge.lineSubtracting(hole)
+        }
     }
 }

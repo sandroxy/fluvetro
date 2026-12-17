@@ -210,22 +210,23 @@ import MetalKit
             for button in buttons { button.layer.mask = CALayer() }
             showingInk = true
         }
-        body.showSelection(progress: motion.progress, offset: shift)
         lens.pressure = motion.progress
         lens.center = CGPoint(x: x, y: y)
         lens.transform = CGAffineTransform(scaleX: scale.width, y: scale.height)
+        body.showSelection(progress: motion.progress, offset: shift, lens: lens,
+                           radius: CGFloat(frameData.slot.z))
         drawable.present()
         CATransaction.commit()
     }
 }
 
-/// Resting selection and moving shadow over the shared system glass. A second
-/// material would resample the bar and obscure the clear rim during a drag.
+/// Resting selection and moving shadow. The surface owns the combined glass contour.
 @MainActor final class SelectionLens: UIView {
     private let outside = MaterialShadow()
     var radius: CGFloat? { didSet { setNeedsLayout() } }
     var pressure: CGFloat? {
         didSet {
+            guard pressure != oldValue else { return }
             if pressure == nil || oldValue == nil { updateTint() }
             outside.opacity = 0.10 * Float(pressure ?? 0)
         }

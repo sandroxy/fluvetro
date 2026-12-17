@@ -210,6 +210,7 @@ import UIKit
     private func updateInput() {
         guard let o = options else { return }
         let active = enabled(o)
+        body.isSelector = selectedIndex >= 0 && !stacked
         body.active = active && !stacked
         lens.isHidden = !active || selectedIndex < 0 || stacked
         pan.isEnabled = !lens.isHidden
