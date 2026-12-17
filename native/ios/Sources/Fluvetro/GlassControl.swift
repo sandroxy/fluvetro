@@ -397,10 +397,18 @@ import UIKit
             // Window constraints and panel parallax affect only the presentation. They
             // must never move the boundary at which a release changes the selection.
             let position = preview?.targetCenter ?? lens.center.x
-            let destination = buttons.min { abs($0.center.x - position) < abs($1.center.x - position) }
-            commit(pan.state == .ended ? destination?.tag ?? selectedIndex : selectedIndex)
+            commit(pan.state == .ended ? releaseIndex(at: position) : selectedIndex)
         default: break
         }
+    }
+
+    /// Android rounds the logical item position up at an exact midpoint, including in RTL.
+    func releaseIndex(at x: CGFloat) -> Int {
+        let closest = buttons.min {
+            let a = abs($0.center.x - x), b = abs($1.center.x - x)
+            return a == b ? $0.tag > $1.tag : a < b
+        }
+        return closest?.tag ?? selectedIndex
     }
 
     private func advanceDrag(to x: CGFloat) {

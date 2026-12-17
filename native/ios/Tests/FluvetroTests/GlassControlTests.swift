@@ -57,6 +57,27 @@ final class GlassControlTests: XCTestCase {
         XCTAssertEqual(view.selectedIndex, -1)
     }
 
+    @MainActor func testReleaseAtEachBoundaryRoundsInLogicalOrder() throws {
+        let view = GlassControl(frame: CGRect(x: 0, y: 0, width: 384, height: 62))
+        let labels = ["A", "B", "C", "D"].map { GlassLabel($0) }
+        try view.apply(GlassOptions(.selection(labels, selected: 0), dark: false, color: .black,
+                                    selectedColor: .blue, fallbackColor: .white))
+        for direction in [UISemanticContentAttribute.forceLeftToRight, .forceRightToLeft] {
+            view.semanticContentAttribute = direction
+            view.setNeedsLayout()
+            view.layoutIfNeeded()
+            let rtl = direction == .forceRightToLeft
+            let step: CGFloat = rtl ? -0.25 : 0.25
+            for index in 0..<3 {
+                let midpoint = CGFloat(4 + (rtl ? 3 - index : index + 1) * 94)
+                XCTAssertEqual(view.releaseIndex(at: midpoint - step), index)
+                XCTAssertEqual(view.releaseIndex(at: midpoint), index + 1)
+                XCTAssertEqual(view.releaseIndex(at: midpoint + step), index + 1)
+            }
+        }
+        XCTAssertEqual(view.selectedIndex, 0)
+    }
+
     @MainActor func testViewHierarchyAndSystemFallback() async throws {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 350, height: 600))
         window.rootViewController = UIViewController()
