@@ -70,6 +70,9 @@ tint, highlights and glyphs together. The spaces above and below the inset
 panel reveal the scene without a straight bar outline crossing the lens.
 With Increase Contrast enabled, the bar's additional outline follows its
 exposed edges. UIKit controls the brightness of the outer highlight.
+In dark appearance, the selected item rests on a darker fill. The preview
+uses the same fill as it settles and adds less light to the system reflection
+during a press.
 
 The panel follows the finger slightly. This shift and any adjustment near
 the screen edge leave the selection boundaries unchanged. Updating the
@@ -92,8 +95,14 @@ another attempt.
 On iOS 26 and later the body uses UIKit's clear glass with a separate tint
 over the backdrop. The default overlay uses 40% off-white or near-black,
 matching the Android input. Supply `bodyTint` on the surface or options for
-a different color and alpha. Use `materialStyle = .regular` for a busier
-backdrop. Increased contrast favors regular glass and a visible edge.
+a different color and alpha. For example, if bright content behind a dark
+bar competes with its labels, try
+`options.bodyTint = UIColor(white: 18.0 / 255, alpha: 0.73)`.
+This masks more of the background color across the panel while keeping
+the gaps around the inset panel clear. Set `bodyTint` back to `nil`
+to restore the appearance-dependent default. For a busier backdrop,
+you can also select `materialStyle = .regular`. Increased contrast favors
+regular glass and a visible edge.
 The system controls backdrop sampling, blur and reflections. Different system
 versions, appearance settings and backgrounds can produce different results.
 Keep foreground content legible over changing backgrounds.

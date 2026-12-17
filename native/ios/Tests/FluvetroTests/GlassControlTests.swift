@@ -261,6 +261,27 @@ final class GlassControlTests: XCTestCase {
         XCTAssertEqual(view.status, "NOT_READY")
     }
 
+    @MainActor func testRestingSelectionUsesTheSameShadeAsTheLastFrame() async throws {
+        let scene = try await foregroundScene()
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let lens = SelectionLens(frame: CGRect(x: 0, y: 0, width: 92, height: 54))
+        window.addSubview(lens)
+        for dark in [false, true] {
+            lens.overrideUserInterfaceStyle = dark ? .dark : .light
+            lens.layoutIfNeeded()
+            XCTAssertEqual(lens.traitCollection.userInterfaceStyle, dark ? .dark : .light)
+            lens.pressure = 1
+            XCTAssertEqual(lens.backgroundColor, .clear)
+            lens.pressure = 0
+            lens.pressure = nil
+            let opacity = SelectionInk.Lighting(dark: dark).restingOpacity
+            XCTAssertEqual(lens.backgroundColor, UIColor.black.withAlphaComponent(CGFloat(opacity)))
+        }
+    }
+
     func testHeldLensRefractsPanelAndBothLabels() throws {
         let gpu = try SelectionInk.shared.get()
         let width = 384, height = 62
@@ -280,17 +301,20 @@ final class GlassControlTests: XCTestCase {
         let region = MTLRegionMake2D(0, 0, width, height)
         pixels.withUnsafeBytes { labels.replace(region: region, mipmapLevel: 0, withBytes: $0.baseAddress!,
                                                bytesPerRow: width * 4) }
-        let scale: Float = 76.0 / 54
-        let frame = SelectionInk.Frame(viewport: [384, 62, 0, 0], slot: [94, 54, 27, 1],
-                                       lens: [192, 31, scale, scale], panel: [0, 31, 1, 0],
-                                       normal: [0, 0, 0, 1],
-                                       selected: [0, 0, 1, 1], neutral: [1, 1, 1, 0.4])
-        let command = try gpu.draw(frame, coverage: labels, into: result)
-        command.commit()
-        command.waitUntilCompleted()
-        XCTAssertEqual(command.status, .completed)
-        pixels.withUnsafeMutableBytes { result.getBytes($0.baseAddress!, bytesPerRow: width * 4,
-                                                        from: region, mipmapLevel: 0) }
+        func draw(dark: Bool, pressure: Float = 1, center: Float = 192) throws {
+            let scale = 1 + pressure * (22.0 / 54)
+            let frame = SelectionInk.Frame(viewport: [384, 62, 0, 0], slot: [94, 54, 27, pressure],
+                                           lens: [center, 31, scale, scale], panel: [0, 31, pressure],
+                                           lighting: .init(dark: dark), normal: [0, 0, 0, 1],
+                                           selected: [0, 0, 1, 1], neutral: [1, 1, 1, 0.4])
+            let command = try gpu.draw(frame, coverage: labels, into: result)
+            command.commit()
+            command.waitUntilCompleted()
+            XCTAssertEqual(command.status, .completed)
+            pixels.withUnsafeMutableBytes { result.getBytes($0.baseAddress!, bytesPerRow: width * 4,
+                                                            from: region, mipmapLevel: 0) }
+        }
+        try draw(dark: false)
         func pixel(_ x: Int, _ y: Int) -> [UInt8] {
             let i = (y * width + x) * 4
             return Array(pixels[i..<(i + 4)])
@@ -314,6 +338,23 @@ final class GlassControlTests: XCTestCase {
                 }
             }
             XCTAssertTrue(split, "Missing channel separation on the lens rim")
+        }
+        // Isolate illumination by keeping the input tint and label mask identical.
+        let litPanel = pixel(192, 31)[0]
+        let litRim = pixel(126, 31)[2]
+        try draw(dark: true)
+        XCTAssertLessThan(pixel(192, 31)[0], litPanel)
+        XCTAssertGreaterThan(pixel(192, 31)[0], 102)
+        XCTAssertLessThan(pixel(126, 31)[2], litRim)
+        for y in [0, height - 1] { XCTAssertLessThan(pixel(192, y)[3], 56) }
+        for x in [145, 158, 225, 239] { XCTAssertGreaterThan(pixel(x, 31)[0], 230) }
+        // The shade should darken the fill, never the glyph handing off to UIKit.
+        for dark in [false, true] {
+            try draw(dark: dark, pressure: 0.5, center: 145)
+            XCTAssertGreaterThan(pixel(145, 31)[0], 248)
+            try draw(dark: dark, pressure: 0, center: 145)
+            XCTAssertEqual(pixel(145, 31), [255, 0, 0, 255])
+            XCTAssertEqual(Int(pixel(170, 31)[0]), dark ? 51 : 92, accuracy: 1)
         }
     }
 

@@ -3,12 +3,30 @@ import Metal
 
 /// Draws the selector's own tint, lighting and glyphs. UIKit supplies the live backdrop.
 final class SelectionInk {
+    /// UIKit already reflects the live scene at the outer edge. In dark appearance
+    /// the synthetic light contributes less there than on the refracted inner edge.
+    /// The resting opacity is shared with the native view for the handoff on release.
+    struct Lighting {
+        let restingOpacity: Float
+        let press: Float
+        let inset: Float
+        let rim: Float
+
+        init(dark: Bool) {
+            restingOpacity = dark ? 0.5 : 0.1
+            press = dark ? 0.6 : 1
+            inset = dark ? 0.45 : 1
+            rim = dark ? 0.14 : 1
+        }
+    }
+
     struct Frame {
         // All positions and distances are in points, independent of the render target scale.
         var viewport: SIMD4<Float>   // control width, height, horizontal and vertical padding
         var slot: SIMD4<Float>       // width, height, corner radius, pressure
         var lens: SIMD4<Float>       // center x, center y, horizontal and vertical scale
-        var panel: SIMD4<Float>     // horizontal displacement, radius, glow, dark appearance
+        var panel: SIMD3<Float>      // horizontal displacement, radius, glow
+        let lighting: Lighting
         var normal: SIMD4<Float>
         var selected: SIMD4<Float>
         var neutral: SIMD4<Float>
@@ -67,7 +85,13 @@ final class SelectionInk {
     private static let source = """
     #include <metal_stdlib>
     using namespace metal;
-    struct Frame { float4 viewport, slot, lens, panel, normal, selected, neutral; };
+    struct Lighting { float restingOpacity, press, inset, rim; };
+    struct Frame {
+        float4 viewport, slot, lens;
+        float3 panel;
+        Lighting lighting;
+        float4 normal, selected, neutral;
+    };
     struct Vertex { float4 position [[position]]; float2 uv; };
     vertex Vertex inkVertex(uint id [[vertex_id]]) {
         float2 point = float2((id << 1) & 2, id & 2);
@@ -121,11 +145,18 @@ final class SelectionInk {
         float dist = length(local - float2(spot, 0));
         float glow = .08 * f.panel.z + .15 * saturate(f.panel.z) *
                      (1 - smoothstep(halfSize.y * 1.5, halfSize.y * 3, dist));
-        value = illuminate(value, glow);
+        value = illuminate(value, f.lighting.press * glow);
+        // The resting lens sits behind the native buttons. Keep that layer
+        // order during the transition so the accent does not flash on release.
+        if (selected) {
+            value = over(value, float4(0, 0, 0, f.lighting.restingOpacity * (1 - pressure)));
+        }
         float4 color = selected ? f.selected : f.normal;
         color.a *= alphaAt(labels, center + local, f, selected ? 1 + .2 * pressure : 1);
         value = over(value, color);
-        if (selected) value = illuminate(value, pressure * reflection(local, halfSize, radius, sd));
+        if (selected) {
+            value = illuminate(value, f.lighting.inset * pressure * reflection(local, halfSize, radius, sd));
+        }
         return mix(value, shadow, smoothstep(-.5f, .5f, sd));
     }
     float3 spectrum(float4 r, float4 o, float4 y, float4 g, float4 c, float4 b, float4 m) {
@@ -163,9 +194,8 @@ final class SelectionInk {
             float alpha = max(coverage.r, max(coverage.g, coverage.b));
             value = float4(rgb + f.neutral.rgb * (alpha - coverage), alpha);
         }
-        value = over(value, float4(float3(f.panel.w), .1 * (1 - pressure)));
         value = over(value, float4(0, 0, 0, .03 * pressure));
-        value = illuminate(value, pressure * reflection(p, halfSize, radius, sd));
+        value = illuminate(value, f.lighting.rim * pressure * reflection(p, halfSize, radius, sd));
         // Approximate the blurred difference of the two vertically displaced silhouettes
         // along the lens normal. The shadow disappears as the selection contracts.
         float blur = 8 * pressure;

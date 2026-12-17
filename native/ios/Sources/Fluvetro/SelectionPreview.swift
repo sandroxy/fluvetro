@@ -56,7 +56,8 @@ import MetalKit
         frameData = try SelectionInk.Frame(
             viewport: SIMD4(Float(size.width), Float(size.height), Float(dx), Float(dy)),
             slot: SIMD4(Float(slot.width), Float(slot.height), Float(radius), 0),
-            lens: .zero, panel: SIMD4(0, Float(panelRadius), 0, options.dark ? 1 : 0),
+            lens: .zero, panel: SIMD3(0, Float(panelRadius), 0),
+            lighting: SelectionInk.Lighting(dark: options.dark),
             normal: rgba(options.color), selected: rgba(options.selectedColor), neutral: rgba(neutral))
         motion = SelectionMotion(position: (lens.center.x - 4) / slot.width - 0.5,
                                  count: buttons.count, slotHeight: slot.height)
@@ -257,9 +258,11 @@ import MetalKit
     }
 
     @objc private func updateTint() {
-        let color: UIColor = traitCollection.userInterfaceStyle == .dark ? .white : .black
-        backgroundColor = pressure == nil ? color.withAlphaComponent(0.1) : .clear
+        let dark = traitCollection.userInterfaceStyle == .dark
+        let lighting = SelectionInk.Lighting(dark: dark)
+        backgroundColor = pressure == nil
+            ? UIColor.black.withAlphaComponent(CGFloat(lighting.restingOpacity)) : .clear
         layer.borderWidth = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
-        layer.borderColor = color.cgColor
+        layer.borderColor = (dark ? UIColor.white : .black).cgColor
     }
 }
