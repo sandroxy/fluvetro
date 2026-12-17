@@ -9,7 +9,7 @@ import MetalKit
     private let pipeline: SelectionInk
     private let coverage: MTLTexture
     private let buttons: [UIButton]
-    private let lens: GlassSurface
+    private let lens: SelectionLens
     private let body: GlassSurface
     private let slot: CGSize
     private var frameData: SelectionInk.Frame
@@ -19,15 +19,23 @@ import MetalKit
     private var showingInk = false
     var finished: ((Error?) -> Void)?
 
-    init(control: GlassControl, buttons: [UIButton], lens: GlassSurface, body: GlassSurface,
+    init(control: GlassControl, buttons: [UIButton], lens: SelectionLens, body: GlassSurface,
          options: GlassOptions) throws {
         let size = control.bounds.size
         let slot = lens.bounds.size
         let screenScale = control.traitCollection.displayScale
-        let extent = CGRect(origin: .zero, size: size).insetBy(dx: -12, dy: -14)
+        guard slot.height > 0, slot.width > 0, screenScale > 0 else { throw SelectionInk.Failure.coverage }
+        // A wide, two-item selector can extend much farther than the bar's own growth.
+        // Bound the drawable by the visible window and the maximum spring stretch.
+        let expansion = (slot.height + 25) * 1.25 / slot.height
+        let window = control.window.map { control.convert($0.bounds, from: $0) } ?? control.bounds
+        let visible = max(-window.minX, window.maxX - size.width)
+        let dx = ceil(max(12, min(visible, slot.width * (expansion - 1) / 2)))
+        let dy = ceil(max(14, (slot.height + 25) * 0.6 - size.height / 2, 8 * size.height / size.width))
+        let extent = CGRect(origin: .zero, size: size).insetBy(dx: -dx, dy: -dy)
         let rasterScale = screenScale * 1.2
         let drawableSize = CGSize(width: ceil(extent.width * screenScale), height: ceil(extent.height * screenScale))
-        guard slot.height > 0, slot.width > 0, screenScale > 0,
+        guard max(drawableSize.width, drawableSize.height) <= 8192,
               drawableSize.width * drawableSize.height <= 2_097_152,
               max(size.width, size.height) * rasterScale <= 8192 else { throw SelectionInk.Failure.coverage }
         let pipeline = try SelectionInk.shared.get()
@@ -36,18 +44,20 @@ import MetalKit
         self.lens = lens
         self.body = body
         self.slot = slot
-        let radius = min(min(slot.width, slot.height) * 0.5, options.radius.map { max(0, $0 - 4) } ?? .infinity)
+        let panelRadius = min(min(size.width, size.height) / 2, options.radius ?? .infinity)
+        let radius = min(panelRadius, min(slot.width, slot.height) / 2)
         func rgba(_ color: UIColor) throws -> SIMD4<Float> {
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-            guard color.resolvedColor(with: control.traitCollection).getRed(&r, green: &g, blue: &b, alpha: &a)
+            guard color.resolvedColor(with: body.traitCollection).getRed(&r, green: &g, blue: &b, alpha: &a)
             else { throw SelectionInk.Failure.color }
             return SIMD4(Float(r), Float(g), Float(b), Float(a))
         }
-        let neutral = options.bodyTint ?? UIColor(white: (options.dark ? 18 : 250) / 255, alpha: 0.4)
+        let neutral = body.effectiveTint
         frameData = try SelectionInk.Frame(
-            viewport: SIMD4(Float(size.width), Float(size.height), 12, 14),
+            viewport: SIMD4(Float(size.width), Float(size.height), Float(dx), Float(dy)),
             slot: SIMD4(Float(slot.width), Float(slot.height), Float(radius), 0),
-            lens: .zero, normal: rgba(options.color), selected: rgba(options.selectedColor), neutral: rgba(neutral))
+            lens: .zero, panel: SIMD4(0, Float(panelRadius), 0, options.dark ? 1 : 0),
+            normal: rgba(options.color), selected: rgba(options.selectedColor), neutral: rgba(neutral))
         motion = SelectionMotion(position: (lens.center.x - 4) / slot.width - 0.5,
                                  count: buttons.count, slotHeight: slot.height)
         let image = Self.labelMask(control: control, buttons: buttons, scale: rasterScale)
@@ -104,8 +114,16 @@ import MetalKit
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Create a preview programmatically") }
 
-    func hold(at x: CGFloat) {
-        motion.hold(at: (x - 4) / slot.width - 0.5)
+    var targetCenter: CGFloat { 4 + (motion.target + 0.5) * slot.width }
+    var updating: Bool { link != nil }
+
+    func hold() {
+        motion.hold(at: motion.target)
+        wake()
+    }
+
+    func drag(by delta: CGFloat) {
+        motion.drag(by: delta, slotWidth: slot.width)
         wake()
     }
 
@@ -131,8 +149,8 @@ import MetalKit
             showingInk = false
         }
         lens.transform = .identity
-        lens.setSelectionProgress(0)
-        body.setSelectionProgress(0)
+        lens.pressure = nil
+        body.endSelection()
         removeFromSuperview()
     }
 
@@ -154,13 +172,16 @@ import MetalKit
 
     private func drawFrame() throws {
         let scale = motion.scale
-        let y = bounds.midY - 14
-        var x = 4 + (motion.offset + 0.5) * slot.width
+        let y = CGFloat(frameData.viewport.y) / 2
+        let shift = motion.panelOffset(width: CGFloat(frameData.viewport.x))
+        var x = 4 + (motion.offset + 0.5) * slot.width + shift
         if let parent = superview, let window {
             let edges = parent.convert(window.bounds, from: window)
             let margin = slot.width * scale.width / 2 + 1
-            if edges.width > margin * 2 { x = min(edges.maxX - margin, max(edges.minX + margin, x)) }
+            x = edges.width > margin * 2 ? min(edges.maxX - margin, max(edges.minX + margin, x)) : edges.midX
         }
+        frameData.panel.x = Float(shift)
+        frameData.panel.z = Float(motion.glow)
         frameData.slot.w = Float(motion.progress)
         frameData.lens = SIMD4(Float(x), Float(y), Float(scale.width), Float(scale.height))
         guard let drawable = metal.nextDrawable() else { throw SelectionInk.Failure.drawable }
@@ -177,11 +198,55 @@ import MetalKit
             for button in buttons { button.layer.mask = CALayer() }
             showingInk = true
         }
-        body.setSelectionProgress(motion.progress)
-        lens.setSelectionProgress(motion.progress)
+        body.showSelection(progress: motion.progress, offset: shift)
+        lens.pressure = motion.progress
         lens.center = CGPoint(x: x, y: y)
         lens.transform = CGAffineTransform(scaleX: scale.width, y: scale.height)
         drawable.present()
         CATransaction.commit()
+    }
+}
+
+/// Resting selection and moving shadow over the shared system glass. A second
+/// material would resample the bar and obscure the clear rim during a drag.
+@MainActor final class SelectionLens: UIView {
+    private let outside = MaterialShadow()
+    var radius: CGFloat? { didSet { setNeedsLayout() } }
+    var pressure: CGFloat? {
+        didSet {
+            if pressure == nil || oldValue == nil { updateTint() }
+            outside.opacity = 0.10 * Float(pressure ?? 0)
+        }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        layer.addSublayer(outside.layer)
+        updateTint()
+        NotificationCenter.default.addObserver(self, selector: #selector(updateTint),
+            name: UIAccessibility.darkerSystemColorsStatusDidChangeNotification, object: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Create a lens programmatically") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let r = min(radius ?? .infinity, min(bounds.width, bounds.height) / 2)
+        layer.cornerRadius = r
+        outside.layout(in: bounds, radius: r)
+    }
+
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        if previous?.userInterfaceStyle != traitCollection.userInterfaceStyle { updateTint() }
+    }
+
+    @objc private func updateTint() {
+        let color: UIColor = traitCollection.userInterfaceStyle == .dark ? .white : .black
+        backgroundColor = pressure == nil ? color.withAlphaComponent(0.1) : .clear
+        layer.borderWidth = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
+        layer.borderColor = color.cgColor
     }
 }

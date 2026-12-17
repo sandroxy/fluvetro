@@ -20,12 +20,14 @@ and [modification notice](native/android/fluvetro/src/main/resources/META-INF/fl
 are packaged with the AAR. This source subset adds no Compose, Kotlin, coroutine,
 JNI or third-party graphics runtime dependency.
 
-The iOS selector adapts the same dispersion function and spring equations in
+The iOS selector adapts the same dispersion, directional highlight,
+interactive illumination and spring equations in
 [SelectionInk.swift](native/ios/Sources/Fluvetro/SelectionInk.swift) and
 [SelectionMotion.swift](native/ios/Sources/Fluvetro/SelectionMotion.swift).
-The Metal program samples the coverage of the selector's text and icons,
-with separate weights for each color channel. UIKit supplies the backdrop.
-The Swift springs operate in points and slot coordinates.
+The Metal program samples the inset panel and the coverage of text and icons
+with separate weights for each color channel. It approximates blurred edge
+shadows using distance to the rounded outline. UIKit supplies the live
+backdrop. The Swift springs operate in points and slot coordinates.
 
 ## Gradle Wrapper
 

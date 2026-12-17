@@ -5,5 +5,5 @@ Contains native rendering and lifecycle code derived from Osservio,
 Copyright 2026 SandroX, licensed under the Apache License, Version 2.0.
 Optical programs, compositing recipe and motion parameters derive from
 AndroidLiquidGlass, Copyright 2025 Kyant, under the same license.
-The iOS selector adapts the dispersion and spring motion to Metal and Swift.
+The iOS implementation adapts dispersion, lighting and motion to Metal and Swift.
 See THIRD_PARTY_NOTICES.md and the notices packaged with the library.

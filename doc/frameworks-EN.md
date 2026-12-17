@@ -223,8 +223,9 @@ On iOS 26 and later, `RENDERED` means an attached, nonempty surface uses
 system glass. UIKit does not report GPU frame completion. Earlier versions
 use system material and report `UNSUPPORTED`. Reduce Transparency uses the
 fallback fill and reports `POLICY_RESTRICTED`.
-Horizontal selectors use Metal to magnify and refract icons and text under
-the lens on system glass. Reduce Motion disables this preview.
+Horizontal selectors use Metal to refract the inset panel, icons and text
+over system glass. Allow the expanded lens and its shadow to extend beyond
+the parent's bounds. Reduce Motion disables this preview.
 
 Android enhancement requires API 33+ and hardware acceleration. Native content and
 enabled click targets remain available during fallback. Framework controls

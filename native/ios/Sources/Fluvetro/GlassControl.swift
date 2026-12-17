@@ -3,7 +3,7 @@ import UIKit
 /// Native action or single-choice control. Configuration is atomic and selection commits before notification.
 @MainActor @objc(FLVGlassControl) public final class GlassControl: UIView, UIGestureRecognizerDelegate {
     private let body = GlassSurface(frame: .zero)
-    private let lens = GlassSurface(lens: true)
+    private let lens = SelectionLens(frame: .zero)
     public var materialStyle: GlassSurface.MaterialStyle {
         get { body.materialStyle }
         set { body.materialStyle = newValue }
@@ -17,7 +17,7 @@ import UIKit
     private var preview: SelectionPreview?
     private var previewFailed = false
     private var dragging = false
-    private var dragCenter: CGFloat = 0
+    private var lastTouchX: CGFloat = 0
     private var lastSize = CGSize.zero
     private var lastDirection: UIUserInterfaceLayoutDirection?
     private var lastStatus: String?
@@ -42,10 +42,13 @@ import UIKit
         isUserInteractionEnabled = false
         body.isHidden = true
         body.isUserInteractionEnabled = false
-        lens.isUserInteractionEnabled = false
         lens.isHidden = true
         addSubview(body)
         addSubview(lens)
+        body.onPressScale = { [weak self] scale in
+            guard let self, self.selectedIndex < 0 else { return }
+            self.buttons.first?.inkScale = scale
+        }
         body.onStatusChange = { [weak self] state in
             guard let self else { return }
             if state != "RENDERED" { self.endPreview() }
@@ -91,9 +94,12 @@ import UIKit
         precondition(!closed, "A closed control cannot be reused")
         try next.validate()
         snapshot = nil
+        let sameInk = options?.matchesInk(next) == true
+        let move = selectedIndex >= 0 && next.index != selectedIndex && next.index >= 0
+        let animate = move && !dragging && sameInk && enabled(next) && canPreview
+        if !sameInk || !enabled(next) || (move && !animate) { interrupt() }
         previewFailed = false
-        if dragging || next.index != selectedIndex || !enabled(next) || next.labels.count != buttons.count
-            || (preview != nil && options?.matchesInk(next) != true) { interrupt() }
+        if animate { beginPreview() }
         options = next
         selectedIndex = next.index
         body.isHidden = false
@@ -103,13 +109,16 @@ import UIKit
         let style: UIUserInterfaceStyle = next.dark ? .dark : .light
         body.overrideUserInterfaceStyle = style
         lens.overrideUserInterfaceStyle = style
-        lens.fallbackColor = next.selectedColor.withAlphaComponent(0.18)
         let items = next.labels
         if buttons.count != items.count {
             buttons.forEach { $0.removeFromSuperview() }
             buttons = items.indices.map { index in
                 let button = GlassButton()
                 button.tag = index
+                button.hotspot = { [weak self] x in
+                    guard let self, self.selectedIndex < 0 else { return }
+                    self.body.setPressLocation(x)
+                }
                 if #available(iOS 14, *) {
                     button.addAction(UIAction { [weak self, weak button] _ in
                         if let button { self?.activate(button) }
@@ -126,13 +135,19 @@ import UIKit
         for (index, item) in items.enumerated() {
             let button = buttons[index]
             button.setTitle(item.text, for: .normal)
-            button.setImage(item.icon?.withRenderingMode(.alwaysTemplate), for: .normal)
+            button.overrideUserInterfaceStyle = style
+            let template = item.icon?.withRenderingMode(.alwaysTemplate)
+            // The button owns the disabled alpha for both text and image.
+            button.setImage(template, for: .normal)
+            button.setImage(template, for: .disabled)
+            button.setImage(template, for: .highlighted)
             button.titleLabel?.numberOfLines = 0
             button.titleLabel?.textAlignment = .center
             button.accessibilityLabel = item.text
             button.accessibilityIdentifier = accessibilityIdentifier.map { "\($0).item.\(index)" }
         }
         updateInput()
+        if animate { preview?.settle(at: buttons[selectedIndex].center.x) }
         setNeedsLayout()
     }
 
@@ -151,7 +166,7 @@ import UIKit
         body.isHidden = true
         body.active = false
         lens.isHidden = true
-        lens.active = false
+        pan.isEnabled = false
         isUserInteractionEnabled = false
         buttons.forEach { $0.removeFromSuperview() }
         buttons.removeAll()
@@ -196,9 +211,8 @@ import UIKit
         guard let o = options else { return }
         let active = enabled(o)
         body.active = active && !stacked
-        lens.active = active && selectedIndex >= 0 && !stacked
-        lens.isHidden = selectedIndex < 0 || stacked
-        pan.isEnabled = lens.active
+        lens.isHidden = !active || selectedIndex < 0 || stacked
+        pan.isEnabled = !lens.isHidden
         var clickable = selectedIndex >= 0
         if case let .label(_, value) = o.content { clickable = value }
         isUserInteractionEnabled = active && clickable
@@ -277,7 +291,7 @@ import UIKit
                                   width: cellWidth, height: cellHeight)
         }
         if !dragging && preview == nil && !lens.isHidden && buttons.indices.contains(selectedIndex) {
-            lens.cornerRadius = o.radius.map { max(0, $0 - inset) }
+            lens.radius = o.radius
             lens.frame = buttons[selectedIndex].frame
         }
         report()
@@ -291,7 +305,7 @@ import UIKit
 
     @objc private func press(_ sender: UIButton) {
         if selectedIndex < 0 { body.setPressed(true) }
-        else if sender.tag == selectedIndex { hold(at: sender.center.x) }
+        else if sender.tag == selectedIndex { beginPreview() }
     }
 
     @objc private func releasePress() {
@@ -300,11 +314,13 @@ import UIKit
         if buttons.indices.contains(selectedIndex) { preview?.settle(at: buttons[selectedIndex].center.x) }
     }
 
-    private func hold(at x: CGFloat) {
-        guard status == "RENDERED", !UIAccessibility.isReduceMotionEnabled, let options else {
-            lens.center.x = x
-            return
-        }
+    private var canPreview: Bool {
+        status == "RENDERED" && !UIAccessibility.isReduceMotionEnabled &&
+            !lens.isHidden && !lens.bounds.isEmpty && bounds.size == lastSize
+    }
+
+    private func beginPreview() {
+        guard canPreview, let options else { return }
         if preview == nil {
             do {
                 let ink = try SelectionPreview(control: self, buttons: buttons, lens: lens, body: body, options: options)
@@ -315,7 +331,7 @@ import UIKit
                 return
             }
         }
-        preview?.hold(at: x)
+        preview?.hold()
     }
 
     private func endPreview(_ error: Error? = nil) {
@@ -332,7 +348,7 @@ import UIKit
     private func interrupt() {
         dragging = false
         pan.isEnabled = false
-        pan.isEnabled = lens.active && !lens.isHidden
+        pan.isEnabled = !lens.isHidden
         lens.layer.removeAllAnimations()
         endPreview()
         body.setPressed(false, animated: false)
@@ -341,17 +357,13 @@ import UIKit
     private func commit(_ index: Int) {
         let previous = selectedIndex
         if buttons.indices.contains(index) && buttons[index].isEnabled { selectedIndex = index }
-        if previous != selectedIndex && preview == nil && status == "RENDERED" && !UIAccessibility.isReduceMotionEnabled {
-            hold(at: lens.center.x)
-        }
+        if previous != selectedIndex && preview == nil { beginPreview() }
+        guard buttons.indices.contains(selectedIndex) else { return }
         updateColors()
         if let preview {
             preview.settle(at: buttons[selectedIndex].center.x)
         } else if !lens.isHidden {
-            let frame = buttons[selectedIndex].frame
-            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.26, delay: 0,
-                           usingSpringWithDamping: 0.85, initialSpringVelocity: 0,
-                           options: [.allowUserInteraction, .beginFromCurrentState]) { self.lens.frame = frame }
+            lens.frame = buttons[selectedIndex].frame
         }
         if previous != selectedIndex { onEvent?("change", selectedIndex, status, "", 0) }
     }
@@ -369,29 +381,64 @@ import UIKit
 
     @objc private func drag() {
         guard buttons.indices.contains(selectedIndex), !stacked else { return }
-        let translation = pan.location(in: self).x - pan.origin.x
+        let x = pan.location(in: self).x
         switch pan.state {
         case .began, .changed:
             if !dragging {
-                dragCenter = lens.layer.presentation()?.frame.midX ?? lens.center.x
-                lens.layer.removeAllAnimations()
+                lastTouchX = pan.origin.x
+                dragging = true
+                beginPreview()
             }
-            dragging = true
-            let margin = lens.bounds.width / 2 + 4
-            hold(at: min(bounds.maxX - margin, max(bounds.minX + margin, dragCenter + translation)))
+            advanceDrag(to: x)
         case .ended, .cancelled, .failed:
             guard dragging else { return }
+            if pan.state == .ended { advanceDrag(to: x) }
             dragging = false
-            let position = dragCenter + translation
+            // Window constraints and panel parallax affect only the presentation. They
+            // must never move the boundary at which a release changes the selection.
+            let position = preview?.targetCenter ?? lens.center.x
             let destination = buttons.min { abs($0.center.x - position) < abs($1.center.x - position) }
             commit(pan.state == .ended ? destination?.tag ?? selectedIndex : selectedIndex)
         default: break
+        }
+    }
+
+    private func advanceDrag(to x: CGFloat) {
+        let delta = x - lastTouchX
+        lastTouchX = x
+        if let preview { preview.drag(by: delta) }
+        else {
+            let margin = lens.bounds.width / 2 + 4
+            lens.center.x = min(bounds.maxX - margin, max(bounds.minX + margin, lens.center.x + delta))
         }
     }
 }
 
 /// Keep the icon and text in one native accessibility control at every font size.
 @MainActor private final class GlassButton: UIButton {
+    var hotspot: ((CGFloat) -> Void)?
+    var inkScale: CGFloat = 1 {
+        didSet { if oldValue != inkScale { scaleInk() } }
+    }
+
+    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        hotspot?(touch.location(in: self).x)
+        return super.beginTracking(touch, with: event)
+    }
+
+    override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        hotspot?(touch.location(in: self).x)
+        return super.continueTracking(touch, with: event)
+    }
+
+    private func scaleInk() {
+        for view in [titleLabel, imageView].compactMap({ $0 }) {
+            view.transform = CGAffineTransform(a: inkScale, b: 0, c: 0, d: inkScale,
+                                               tx: (view.center.x - bounds.midX) * (inkScale - 1),
+                                               ty: (view.center.y - bounds.midY) * (inkScale - 1))
+        }
+    }
+
     private var iconSide: CGFloat { currentImage == nil ? 0 : 21 }
     private var titleWidth: CGFloat { ceil(titleLabel?.intrinsicContentSize.width ?? 0) }
     var naturalWidth: CGFloat { max(titleWidth, iconSide) + 12 }
@@ -403,6 +450,8 @@ import UIKit
     }
 
     override func layoutSubviews() {
+        titleLabel?.transform = .identity
+        imageView?.transform = .identity
         super.layoutSubviews()
         let width = max(0, bounds.width - 12)
         let height = titleLabel?.sizeThatFits(CGSize(width: max(1, width), height: .greatestFiniteMagnitude)).height ?? 0
@@ -410,6 +459,7 @@ import UIKit
         imageView?.frame = CGRect(x: (bounds.width - iconSide) / 2, y: top, width: iconSide, height: iconSide)
         imageView?.contentMode = .scaleAspectFit
         titleLabel?.frame = CGRect(x: 6, y: top + iconSide, width: width, height: height)
+        scaleInk()
     }
 }
 

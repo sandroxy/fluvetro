@@ -119,8 +119,9 @@ final class GlassControlTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(mask.pngData()), try XCTUnwrap(recolored.pngData()))
         XCTAssertEqual(view.status, "RENDERED")
         first.sendActions(for: .touchDown)
-        try await Task.sleep(nanoseconds: 600_000_000)
-        XCTAssertTrue(view.subviews.contains { $0 is SelectionPreview })
+        try await Task.sleep(nanoseconds: 950_000_000)
+        let lens = try XCTUnwrap(view.subviews.compactMap { $0 as? SelectionPreview }.first)
+        XCTAssertFalse(lens.updating)
         XCTAssertTrue(buttons.allSatisfy { $0.layer.mask != nil })
         XCTAssertTrue(view.hitTest(first.center, with: nil) === first)
         XCTAssertTrue(first.accessibilityTraits.contains(.selected))
@@ -138,7 +139,66 @@ final class GlassControlTests: XCTestCase {
         XCTAssertEqual(view.status, "RENDERED")
     }
 
-    func testHeldLensMagnifiesAndDispersesOnlyInkInsideItsBoundary() throws {
+    @MainActor func testRetargetAndReflowKeepCommittedSelectionAndAccessibility() async throws {
+        guard #available(iOS 26, *), !UIAccessibility.isReduceMotionEnabled,
+              !UIAccessibility.isReduceTransparencyEnabled else {
+            throw XCTSkip("This test needs the animated system glass mode")
+        }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive })
+        let window = UIWindow(windowScene: scene)
+        let root = UIViewController()
+        window.rootViewController = root
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let view = GlassControl(frame: CGRect(x: 10, y: 120, width: 340, height: 60))
+        view.semanticContentAttribute = .forceRightToLeft
+        root.view.addSubview(view)
+        let items = [GlassLabel("First"), GlassLabel("Second", enabled: false), GlassLabel("Third")]
+        var options = GlassOptions(.selection(items, selected: 0), dark: true, color: .white,
+                                   selectedColor: .yellow, fallbackColor: .black)
+        options.radius = 12
+        try view.apply(options)
+        view.layoutIfNeeded()
+        let buttons = view.subviews.compactMap { $0 as? UIButton }
+        XCTAssertGreaterThan(buttons[0].center.x, buttons[2].center.x)
+        var changes = [Int]()
+        view.onEvent = { kind, index, _, _, _ in if kind == "change" { changes.append(index) } }
+        buttons[1].sendActions(for: .primaryActionTriggered)
+        XCTAssertTrue(changes.isEmpty)
+        buttons[2].sendActions(for: .primaryActionTriggered)
+        buttons[2].sendActions(for: .primaryActionTriggered)
+        let preview = try XCTUnwrap(view.subviews.compactMap { $0 as? SelectionPreview }.first)
+        XCTAssertEqual(changes, [2])
+        XCTAssertTrue(buttons[2].accessibilityTraits.contains(.selected))
+        try await Task.sleep(nanoseconds: 70_000_000)
+        try view.apply(options)
+        XCTAssertEqual(view.selectedIndex, 0)
+        XCTAssertEqual(preview.targetCenter, buttons[0].center.x, accuracy: 0.01)
+        XCTAssertEqual(changes, [2])
+        XCTAssertTrue(buttons[0].accessibilityTraits.contains(.selected))
+        root.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        view.frame.size.width = 190
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        XCTAssertEqual(view.status, "UNSUPPORTED")
+        XCTAssertGreaterThanOrEqual(view.requiredHeight, 3 * 44 + 8)
+        XCTAssertTrue(buttons.allSatisfy { $0.layer.mask == nil })
+        XCTAssertFalse(preview.updating)
+        XCTAssertNil(preview.superview)
+        buttons[2].sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(changes, [2, 2])
+        root.traitOverrides.preferredContentSizeCategory = .large
+        view.frame.size.width = 340
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        XCTAssertEqual(view.status, "RENDERED")
+        XCTAssertEqual(view.selectedIndex, 2)
+        view.removeFromSuperview()
+        XCTAssertEqual(view.status, "NOT_READY")
+    }
+
+    func testHeldLensRefractsPanelAndBothLabels() throws {
         let gpu = try SelectionInk.shared.get()
         let width = 384, height = 62
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm,
@@ -159,8 +219,9 @@ final class GlassControlTests: XCTestCase {
                                                bytesPerRow: width * 4) }
         let scale: Float = 76.0 / 54
         let frame = SelectionInk.Frame(viewport: [384, 62, 0, 0], slot: [94, 54, 27, 1],
-                                       lens: [192, 31, scale, scale], normal: [0, 0, 0, 1],
-                                       selected: [0, 0, 1, 1], neutral: [1, 1, 1, 1])
+                                       lens: [192, 31, scale, scale], panel: [0, 31, 1, 0],
+                                       normal: [0, 0, 0, 1],
+                                       selected: [0, 0, 1, 1], neutral: [1, 1, 1, 0.4])
         let command = try gpu.draw(frame, coverage: labels, into: result)
         command.commit()
         command.waitUntilCompleted()
@@ -172,7 +233,14 @@ final class GlassControlTests: XCTestCase {
             return Array(pixels[i..<(i + 4)])
         }
         XCTAssertEqual(pixel(51, 31), [0, 0, 0, 255])
-        XCTAssertEqual(pixel(192, 31), [0, 0, 0, 0])
+        // At the center of the lens the two refracted gaps are more transparent
+        // than the inset panel. Neither the ordinary bar nor its ink gets these holes.
+        for y in [0, height - 1] {
+            XCTAssertLessThan(pixel(192, y)[3], 56)
+            XCTAssertGreaterThan(pixel(270, y)[3], 92)
+            XCTAssertGreaterThan(pixel(192, y == 0 ? 7 : height - 8)[3], 130)
+        }
+        XCTAssertGreaterThan(pixel(192, 31)[3], 140)
         // Both choices use the accent, including pixels just outside the original glyphs.
         for x in [145, 158, 225, 239] { XCTAssertGreaterThan(pixel(x, 31)[0], 230) }
         for range in [125..<150, 234..<259] {
@@ -188,12 +256,15 @@ final class GlassControlTests: XCTestCase {
 
     func testLensHoldsAcrossLabelsAndSettlesWithoutAnIdleClock() {
         var motion = SelectionMotion(position: 0, count: 4, slotHeight: 54)
-        motion.hold(at: 1.5)
+        motion.drag(by: 141, slotWidth: 94)
         for _ in 0..<120 { motion.advance(1.0 / 60) }
         XCTAssertFalse(motion.running)
         XCTAssertTrue(motion.held)
         XCTAssertEqual(motion.offset, 1.5, accuracy: 0.001)
         XCTAssertEqual(motion.progress, 1)
+        XCTAssertEqual(motion.glow, 1)
+        XCTAssertGreaterThan(motion.panelOffset(width: 384), 1)
+        XCTAssertLessThan(motion.panelOffset(width: 384), 4)
         XCTAssertEqual(motion.scale.width, 76.0 / 54, accuracy: 0.001)
         XCTAssertEqual(motion.scale.height, motion.scale.width)
         motion.settle(at: 2)
@@ -206,8 +277,46 @@ final class GlassControlTests: XCTestCase {
         for _ in 0..<120 { motion.advance(1.0 / 60) }
         XCTAssertFalse(motion.running)
         XCTAssertFalse(motion.held)
+        XCTAssertEqual(motion.glow, 0)
+        XCTAssertEqual(motion.panelOffset(width: 384), 0)
         XCTAssertEqual(motion.progress, 0)
         XCTAssertEqual(motion.scale.width, 1)
         XCTAssertEqual(motion.scale.height, 1)
+    }
+
+    func testOvershootDoesNotCreateADeadZoneWhenReversing() {
+        var motion = SelectionMotion(position: 1, count: 3, slotHeight: 44)
+        motion.drag(by: -210, slotWidth: 72)
+        XCTAssertEqual(motion.target, 0)
+        motion.drag(by: 38, slotWidth: 72)
+        XCTAssertEqual(motion.target, 38.0 / 72, accuracy: 0.001)
+        XCTAssertLessThan(motion.panelOffset(width: 224), 0)
+        motion.drag(by: 800, slotWidth: 72)
+        XCTAssertEqual(motion.target, 2)
+        XCTAssertEqual(motion.panelOffset(width: 224), 4, accuracy: 0.001)
+        motion.settle(at: 1)
+        for _ in 0..<180 { motion.advance(1.0 / 120) }
+        XCTAssertFalse(motion.running)
+        XCTAssertEqual(motion.offset, 1)
+        XCTAssertEqual(motion.panelOffset(width: 224), 0)
+    }
+
+    func testSharedPressResponseAndInterruptedRelease() {
+        var motion = PressMotion()
+        motion.setPressed(true)
+        motion.advance(1.0 / 60)
+        XCTAssertGreaterThan(motion.progress, 0)
+        XCTAssertLessThan(motion.progress, 1)
+        for _ in 0..<120 { motion.advance(1.0 / 60) }
+        XCTAssertFalse(motion.running)
+        XCTAssertEqual(motion.progress, 1)
+        XCTAssertEqual(motion.glow, 1)
+        motion.setPressed(false)
+        motion.advance(1.0 / 60)
+        XCTAssertTrue(motion.running)
+        motion.setPressed(false, animated: false)
+        XCTAssertFalse(motion.running)
+        XCTAssertEqual(motion.progress, 0)
+        XCTAssertEqual(motion.glow, 0)
     }
 }

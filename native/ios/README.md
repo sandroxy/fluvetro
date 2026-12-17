@@ -12,7 +12,10 @@ Use real constraints or frames for the surface and put your own views in
 `contentView`. Images retain their colors. The surface draws feedback without
 transforming hit targets. A button inside the surface owns its own actions.
 Use `setPressed(_:animated:)` from the control's highlight changes when the
-whole material should respond.
+whole material should respond. To make the light follow a touch, call
+`setPressLocation(_:)` with its horizontal coordinate in surface points.
+Without a location the light starts in the center. An action created with
+`GlassControl` handles both the light and the press automatically.
 
 ```swift
 let card = GlassSurface(frame: CGRect(x: 20, y: 80, width: 260, height: 96))
@@ -61,10 +64,17 @@ selected color, grow and bend into separate color channels near the rim.
 The original buttons retain their touch and accessibility targets. Release
 over an enabled item to commit. Cancelling keeps the previous selection.
 
-With system glass and motion enabled, Metal samples only this control's
-own text and icon mask. UIKit continues to draw the backdrop. Leave room
-around the control for the expanded lens and shadow, and avoid clipping
-the parent. A stationary lens stops its display link. Hiding the page with
+With system glass and motion enabled, the bar and lens share one live
+UIKit backdrop. Metal refracts the inset panel, its tint, highlights and
+glyphs together. The clear spaces above and below the inset panel reveal
+the scene and can also show the system glass highlight. The panel follows
+the finger slightly. This shift and any adjustment near the screen edge
+leave the selection boundaries unchanged. Updating the selected index
+with the same appearance retargets the lens without sending a new change
+event.
+
+Leave room for the expanded lens and shadow, and avoid clipping the parent.
+A stationary lens stops its display link. Hiding the page with
 `setPresented(false)` cancels the preview and releases its textures.
 
 The padded drawable is limited to 2,097,152 pixels and each mask dimension
