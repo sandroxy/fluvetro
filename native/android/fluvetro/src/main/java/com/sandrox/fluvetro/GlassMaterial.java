@@ -172,7 +172,9 @@ public abstract class GlassMaterial implements GlassSession.Participant, Choreog
         updateRegistration();
         if (!registered) return true;
         geometryChangedByLayout();
-        view.getLocationOnScreen(location); view.getWindowVisibleDisplayFrame(visibleWindow);
+        view.getLocationOnScreen(location);
+        // Only a selection lens needs the window frame to constrain its horizontal travel.
+        if (choiceCount() > 0) view.getWindowVisibleDisplayFrame(visibleWindow);
         try {
             boolean sourceMoved = connection.updateGeometry();
             if (x != location[0] || y != location[1] || sourceMoved) {

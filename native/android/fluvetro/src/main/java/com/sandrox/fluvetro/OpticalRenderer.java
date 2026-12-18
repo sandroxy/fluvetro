@@ -108,7 +108,7 @@ final class OpticalRenderer implements GlassMaterial.Renderer {
         base.draw(canvas, material, offset, 0, width, height, baseScale, baseScale,
                 8 * density, 24 * density, 24 * density, 1, 1, 0, false, false);
         if (material.choiceCount() == 0) return;
-        if (sourceChanged || inkVersion != material.inkVersion() || inkPress != progress || inkOffset != offset
+        if (!ink.hasDisplayList() || inkVersion != material.inkVersion() || inkPress != progress || inkOffset != offset
             || inkPosition != material.visualPosition() || inkGlow != (float) material.motion.glow.value) {
             ink.setPosition(-overflowX, -overflowY, sourceWidth - overflowX, sourceHeight - overflowY);
             Canvas content = ink.beginRecording(sourceWidth, sourceHeight);
@@ -135,6 +135,8 @@ final class OpticalRenderer implements GlassMaterial.Renderer {
         float oldWidth = -1, oldHeight = -1, oldBlur = -1, oldBand = -1, oldAmount = -1, oldRadius = -1;
         float outerBlur = -1, innerBlur = -1, highlightBlur = -1;
         int oldPadding = -1;
+        int shadowOpacity = -1, highlightOpacity = -1;
+        float recordedX = Float.NaN, recordedY, recordedScaleX, recordedScaleY;
 
         Surface(String name, boolean dispersion) {
             image = node(name + " backdrop"); outer = node(name + " shadow");
@@ -146,6 +148,12 @@ final class OpticalRenderer implements GlassMaterial.Renderer {
         }
         void configure(float width, float height, float radius, float blur, float band, float amount, int padding) {
             if (width == oldWidth && height == oldHeight && radius == oldRadius && blur == oldBlur && band == oldBand && amount == oldAmount && padding == oldPadding) return;
+            // Shadow and rim have no background input. Their display lists remain valid
+            // across source updates and are transformed by the caller during motion.
+            if (width != oldWidth || height != oldHeight || radius != oldRadius) {
+                shadowOpacity = highlightOpacity = -1;
+            }
+            if (width != oldWidth || height != oldHeight || padding != oldPadding) recordedX = Float.NaN;
             if (blur != oldBlur) {
                 blurredContent = blur > 0 ? RenderEffect.createBlurEffect(blur, blur,
                     RenderEffect.createColorFilterEffect(VIBRANCY), Shader.TileMode.CLAMP) : null;
@@ -169,14 +177,20 @@ final class OpticalRenderer implements GlassMaterial.Renderer {
             int padding = (int) Math.ceil(Math.max(0, blur - band));
             float radius = material.radius(width, height);
             configure(width, height, radius, blur, band, amount, padding);
-            image.setPosition(-padding, -padding, (int) Math.ceil(width) + padding, (int) Math.ceil(height) + padding);
-            Canvas recorded = image.beginRecording((int) Math.ceil(width) + 2 * padding, (int) Math.ceil(height) + 2 * padding);
-            try {
-                recorded.translate(padding, padding); recorded.scale(1 / scaleX, 1 / scaleY);
-                recorded.translate(-(x + (1 - scaleX) * width / 2), -(y + (1 - scaleY) * height / 2));
-                recorded.drawRenderNode(source);
-                if (selector) recorded.drawRenderNode(ink);
-            } finally { image.endRecording(); }
+            // The display list points to live child nodes. Recording new source pixels
+            // does not change the inverse transform or the node references.
+            if (!image.hasDisplayList() || recordedX != x || recordedY != y
+                || recordedScaleX != scaleX || recordedScaleY != scaleY) {
+                image.setPosition(-padding, -padding, (int) Math.ceil(width) + padding, (int) Math.ceil(height) + padding);
+                Canvas recorded = image.beginRecording((int) Math.ceil(width) + 2 * padding, (int) Math.ceil(height) + 2 * padding);
+                try {
+                    recorded.translate(padding, padding); recorded.scale(1 / scaleX, 1 / scaleY);
+                    recorded.translate(-(x + (1 - scaleX) * width / 2), -(y + (1 - scaleY) * height / 2));
+                    recorded.drawRenderNode(source);
+                    if (selector) recorded.drawRenderNode(ink);
+                } finally { image.endRecording(); }
+                recordedX = x; recordedY = y; recordedScaleX = scaleX; recordedScaleY = scaleY;
+            }
             int shadow = target.save();
             target.translate(x, y); target.scale(scaleX, scaleY, width / 2, height / 2);
             drawOuter(target, width, height, radius, 24 * density, 4 * density, shadowAlpha);
@@ -209,15 +223,19 @@ final class OpticalRenderer implements GlassMaterial.Renderer {
         }
         void drawOuter(Canvas canvas, float width, float height, float corner, float radius, float offset, float alpha) {
             if (alpha <= 0) return;
-            int margin = (int) Math.ceil(radius * 2), w = (int) Math.ceil(width) + margin * 2, h = (int) Math.ceil(height + offset) + margin * 2;
-            outer.setPosition(-margin, -margin, w - margin, h - margin);
-            if (outerBlur != radius) { outer.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL)); outerBlur = radius; }
-            Canvas shadow = outer.beginRecording(w, h);
-            try {
-                shadow.translate(margin, margin); paint.setStyle(Paint.Style.FILL); paint.setShader(null);
-                paint.setBlendMode(BlendMode.SRC_OVER); paint.setColor(Color.BLACK); paint.setAlpha(Math.round(25.5f * alpha));
-                shadow.drawRoundRect(0, offset, width, height + offset, corner, corner, paint);
-            } finally { outer.endRecording(); }
+            int opacity = Math.round(25.5f * alpha);
+            if (shadowOpacity != opacity || outerBlur != radius || !outer.hasDisplayList()) {
+                int margin = (int) Math.ceil(radius * 2), w = (int) Math.ceil(width) + margin * 2, h = (int) Math.ceil(height + offset) + margin * 2;
+                outer.setPosition(-margin, -margin, w - margin, h - margin);
+                if (outerBlur != radius) { outer.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL)); outerBlur = radius; }
+                Canvas shadow = outer.beginRecording(w, h);
+                try {
+                    shadow.translate(margin, margin); paint.setStyle(Paint.Style.FILL); paint.setShader(null);
+                    paint.setBlendMode(BlendMode.SRC_OVER); paint.setColor(Color.BLACK); paint.setAlpha(opacity);
+                    shadow.drawRoundRect(0, offset, width, height + offset, corner, corner, paint);
+                } finally { outer.endRecording(); }
+                shadowOpacity = opacity;
+            }
             // Blur the silhouette, then remove the unshifted interior.
             int outside = canvas.save(); clip.reset();
             clip.addRoundRect(0, 0, width, height, corner, corner, Path.Direction.CW);
@@ -225,19 +243,23 @@ final class OpticalRenderer implements GlassMaterial.Renderer {
         }
         void drawHighlight(Canvas canvas, float width, float height, float radius, float density, float alpha) {
             if (alpha <= 0) return;
-            highlightShader.setFloatUniform("size", width, height);
-            highlightShader.setFloatUniform("cornerRadii", radius, radius, radius, radius);
-            highlightShader.setColorUniform("color", Color.WHITE); highlightShader.setFloatUniform("angle", (float) Math.PI / 4);
-            highlightShader.setFloatUniform("falloff", 1);
-            highlightPaint.setShader(highlightShader); highlightPaint.setColor(Color.WHITE); highlightPaint.setAlpha(Math.round(127.5f * alpha));
-            highlightPaint.setStyle(Paint.Style.STROKE); highlightPaint.setStrokeWidth((float) Math.ceil(.5f * density) * 2);
-            highlight.setPosition(-1, -1, (int) Math.ceil(width) + 1, (int) Math.ceil(height) + 1);
-            if (highlightBlur != density) {
-                highlight.setRenderEffect(RenderEffect.createBlurEffect(.25f * density, .25f * density, Shader.TileMode.DECAL)); highlightBlur = density;
+            int opacity = Math.round(127.5f * alpha);
+            if (highlightOpacity != opacity || highlightBlur != density || !highlight.hasDisplayList()) {
+                highlightShader.setFloatUniform("size", width, height);
+                highlightShader.setFloatUniform("cornerRadii", radius, radius, radius, radius);
+                highlightShader.setColorUniform("color", Color.WHITE); highlightShader.setFloatUniform("angle", (float) Math.PI / 4);
+                highlightShader.setFloatUniform("falloff", 1);
+                highlightPaint.setShader(highlightShader); highlightPaint.setColor(Color.WHITE); highlightPaint.setAlpha(opacity);
+                highlightPaint.setStyle(Paint.Style.STROKE); highlightPaint.setStrokeWidth((float) Math.ceil(.5f * density) * 2);
+                highlight.setPosition(-1, -1, (int) Math.ceil(width) + 1, (int) Math.ceil(height) + 1);
+                if (highlightBlur != density) {
+                    highlight.setRenderEffect(RenderEffect.createBlurEffect(.25f * density, .25f * density, Shader.TileMode.DECAL)); highlightBlur = density;
+                }
+                Canvas outline = highlight.beginRecording((int) Math.ceil(width) + 2, (int) Math.ceil(height) + 2);
+                try { outline.translate(1, 1); roundClip(outline, width, height, radius); outline.drawRoundRect(0, 0, width, height, radius, radius, highlightPaint); }
+                finally { highlight.endRecording(); }
+                highlightOpacity = opacity;
             }
-            Canvas outline = highlight.beginRecording((int) Math.ceil(width) + 2, (int) Math.ceil(height) + 2);
-            try { outline.translate(1, 1); roundClip(outline, width, height, radius); outline.drawRoundRect(0, 0, width, height, radius, radius, highlightPaint); }
-            finally { highlight.endRecording(); }
             int layer = canvas.saveLayer(0, 0, width, height, plus); canvas.drawRenderNode(highlight); canvas.restoreToCount(layer);
         }
         void drawInner(Canvas canvas, float width, float height, float corner, float radius, float alpha) {

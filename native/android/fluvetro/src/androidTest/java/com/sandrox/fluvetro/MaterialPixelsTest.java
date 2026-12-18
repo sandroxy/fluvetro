@@ -222,10 +222,15 @@ public final class MaterialPixelsTest {
                         host.choices.material.setAppearance(new GlassAppearance(dark, dark ? Color.WHITE : Color.DKGRAY, 0xFF7654D5));
                         pose(host.choices.material, press); host.choices.invalidate();
                     });
-                    frame(host.root); int[] cached = pixels(host, host.choices);
+                    frame(host.root);
+                    int[] initial = pixels(host, host.choices);
+                    // Change only the live source, keeping the transform, ink and optical parameters fixed.
+                    main(host::changeBackground); frame(host.root);
+                    int[] cached = pixels(host, host.choices);
+                    assertChanged(initial, cached);
                     main(() -> { host.choices.material.release(); pose(host.choices.material, press); host.choices.invalidate(); });
                     await(() -> host.choices.material.isMaterialReady()); frame(host.root);
-                    assertArrayEquals("Effect caching must retain uniforms, alpha and blend order", cached, pixels(host, host.choices));
+                    assertArrayEquals("Reused layers must reflect the same source, uniforms and blend order", cached, pixels(host, host.choices));
                 }
             }
         } finally { finish(host); }
