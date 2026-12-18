@@ -117,20 +117,17 @@ the native target. Verify events and view reuse on device using a bundled JS
 entry. Exercise each supported RN architecture separately.
 
 Build the classic `app-nvue` example once per mode with one plugin installed at
-a time. For UTS and uni-app x, inspect the generated registrations and compile
-the emitted Kotlin and Swift against the matching SDKs and native packages.
-On iOS, verify the embedded framework and its target platform. Only classic
-UTS registers the UIKit component. Vapor binds the control through the
-native-view element. Verify the
-actual component events in the page. A native test host can isolate View
-behavior but cannot prove page layout, element ownership or JS delivery.
+a time. Use the same unmodified UTS archive for classic and uni-app x. Compile
+the emitted Kotlin and Swift against the matching SDKs. On iOS, verify the
+embedded framework and its target platform. Exercise layout, element ownership,
+page events and cleanup in the actual runtime.
 
-Check that each entry in the exported Android `config.json` names a class
-present in the generated Kotlin. Classic UTS should declare both nvue
-components. Vapor should expose the native-view bindings without registering
-classic components. HBuilderX can discover component names before conditional
-compilation removes their implementations. Keep the two source sets separate
-even when a local offline template ignores unused registration metadata.
+In classic UTS, the easycom roots register the nvue components on first load.
+Vapor must expose only the native-view bindings. Check both platforms for
+stray component registrations in the generated manifests. HBuilderX can scan
+`utssdk` component names before applying conditional compilation. Keep the
+nvue templates under `components/` and verify the offline projects without
+injecting registrations or editing compiler output.
 
 ## Optical and experience comparisons
 

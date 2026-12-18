@@ -1,3 +1,4 @@
+// #ifdef UNI-APP-X
 import View from 'android.view.View'
 import ViewTreeObserver from 'android.view.ViewTreeObserver'
 import GlassSource from 'com.sandrox.fluvetro.controls.GlassSource'
@@ -102,3 +103,91 @@ export class FluvetroView {
     UTSAndroid.destroyInstance(this)
   }
 }
+// #endif
+
+// #ifndef UNI-APP-X
+import Keep from 'androidx.annotation.Keep'
+import Context from 'android.content.Context'
+import View from 'android.view.View'
+import ViewGroup from 'android.view.ViewGroup'
+import UniSDKEngine from 'io.dcloud.feature.uniapp.UniSDKEngine'
+import UniSDKInstance from 'io.dcloud.feature.uniapp.UniSDKInstance'
+import AbsComponentData from 'io.dcloud.feature.uniapp.ui.action.AbsComponentData'
+import AbsVContainer from 'io.dcloud.feature.uniapp.ui.component.AbsVContainer'
+import UniComponent from 'io.dcloud.feature.uniapp.ui.component.UniComponent'
+import UniComponentProp from 'io.dcloud.feature.uniapp.ui.component.UniComponentProp'
+import GlassControl from 'com.sandrox.fluvetro.controls.GlassControl'
+import BackdropMarker from 'com.sandrox.fluvetro.controls.BackdropMarker'
+
+@Keep
+class GlassNvueControl extends UniComponent<GlassControl> {
+  constructor(instance: UniSDKInstance, parent: AbsVContainer<ViewGroup> | null, data: AbsComponentData<View>) {
+    super(instance, parent, data)
+  }
+
+  override initComponentHostView(context: Context): GlassControl {
+    const control = new GlassControl(context)
+    control.setListener((kind: string, index: Int, status: string, message: string, height: Int) => {
+      // A native component supplies the entire event. Keep the public fields on detail.
+      const detail: UTSJSONObject = { kind, index, status, message, height }
+      const event: UTSJSONObject = { detail: detail.toMap() }
+      this.fireEvent('glassevent', event.toMap())
+    })
+    return control
+  }
+
+  @UniComponentProp(name = 'configuration')
+  setConfiguration(value: string | null) {
+    if (value == null || value.length == 0) this.getHostView().clear()
+    else this.getHostView().configure(value)
+  }
+
+  override onActivityPause() {
+    this.getHostView()?.setPresented(false)
+    super.onActivityPause()
+  }
+  override onActivityResume() {
+    super.onActivityResume()
+    this.getHostView()?.setPresented(true)
+  }
+  override destroy() {
+    this.getHostView()?.close()
+    super.destroy()
+  }
+}
+
+@Keep
+class GlassNvueSource extends UniComponent<BackdropMarker> {
+  constructor(instance: UniSDKInstance, parent: AbsVContainer<ViewGroup> | null, data: AbsComponentData<View>) {
+    super(instance, parent, data)
+  }
+
+  override initComponentHostView(context: Context): BackdropMarker {
+    return new BackdropMarker(context)
+  }
+  @UniComponentProp(name = 'source')
+  setSource(value: string | null) { this.getHostView().setSourceName(value) }
+  @UniComponentProp(name = 'revision')
+  setRevision(value: Int) { this.getHostView().refresh() }
+  override destroy() {
+    this.getHostView()?.close()
+    super.destroy()
+  }
+}
+
+// Multiple pages can initialize easycom independently. Retry only a failed registration.
+let controlRegistered = false
+let sourceRegistered = false
+
+@Synchronized
+export function installGlassComponents() {
+  if (!controlRegistered) {
+    controlRegistered = UniSDKEngine.registerUniComponent('fluvetro-native-view', UTSAndroid.getJavaClass(GlassNvueControl))
+    if (!controlRegistered) throw new Error('Fluvetro view registration failed')
+  }
+  if (!sourceRegistered) {
+    sourceRegistered = UniSDKEngine.registerUniComponent('fluvetro-native-source', UTSAndroid.getJavaClass(GlassNvueSource))
+    if (!sourceRegistered) throw new Error('Fluvetro source registration failed')
+  }
+}
+// #endif

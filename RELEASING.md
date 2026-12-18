@@ -19,7 +19,7 @@ python3 -B scripts/prepare-release.py \
 ```
 
 This builds the local Maven repository, Swift package archive, npm tarball and
-three Uni archives. The output under `.build/releases/<candidate-id>` includes a
+two Uni archives (legacy and the shared UTS module). The output under `.build/releases/<candidate-id>` includes a
 manifest with the Git commit, byte counts, SHA-256 digests and required checks.
 The rehearsal is unsigned and ineligible for acceptance. No command in the
 producer uploads artifacts, creates tags or edits the remote repository.
@@ -53,9 +53,10 @@ gallery, an unsigned rehearsal or a successful compile alone cannot establish ac
 3. Publish the accepted `sandrox-fluvetro-<version>.tgz` to npm with public
    access. Keep the source directory private. The prepared tarball includes the
    UIKit core and license files.
-4. Use the separate classic UTS and uni-app x module directories for
-   [DCloud submission](https://uniapp.dcloud.net.cn/plugin/publish.html).
-   Verify the IDs, platform declarations, listing, examples and imported files.
+4. Submit the contents of `fluvetro-uniapp-<version>.zip` as the single
+   `Sandrox-Fluvetro` module for classic nvue and uni-app x on
+   [DCloud](https://uniapp.dcloud.net.cn/plugin/publish.html). Check both
+   platform declarations, listing, examples and imported files in each host.
    Distribute the legacy native plugin as a separate download.
 5. Publish the reviewed archives and hashes with the GitHub release. Reinstall
    from public channels before recording a stable version in the verifier.

@@ -42,27 +42,25 @@ iOS 上 `GlassBackdrop` 只是布局容器，UIKit 直接使用控件后方的�
 ```sh
 native/android/gradlew -p native/android prepareUniLegacy -PclassicSdk=/path/to/classic/android
 native/android/gradlew -p native/android prepareUniUts
-native/android/gradlew -p native/android prepareUniX
 ```
 
 上面的命令只包含 Android。构建双端包时，在选定命令后追加 `-PiosSdk=iphoneos`。
 `legacy` 还需追加 `-PclassicIosSdk=/path/to/classic/ios`，该目录应包含
 `SDK/inc` 和 `SDK/Libs/DCUniBase.framework`。产物包含匹配当前 Xcode 的 arm64 动态框架。
 交叉编译模拟器框架可改用 `-PiosSdk=iphonesimulator`。对应 5.26 离线 SDK，
-经典模式为 x86_64，Vapor 为 arm64。还需匹配宿主和运行时支持的架构。切换目的地后重新生成并替换插件。
+经典模式默认构建 x86_64，Vapor 需再加 `-PiosSimulatorArch=arm64`。还需匹配宿主和运行时支持的架构。切换目的地后重新生成并替换插件。
 将 `Fluvetro.framework` 嵌入应用并参与签名。插件的真机框架最低支持 iOS 13，Vapor 示例使用 iOS 15。
 应用最低版本还取决于宿主和运行时。经典离线 SDK 5.26 的 `DCloudUTSExtAPI.framework` 以 iOS 15 为目标。
 需要兼容 iOS 13 或 14 时，请先核实应用实际链接的每个框架支持相应版本。
 
-输出目录为 `native/android/build/uni/<模式>/<插件 ID>`。经典 UTS 使用 `Sandrox-FluvetroClassic`，
-legacy 和 x 在各自目录使用 `Sandrox-Fluvetro`。两种 UTS 包入口不同，不能互相覆盖升级。
-示例使用 HBuilderX 5.26、
-Vue 3 和对应平台的离线 SDK。可将页面复制到宿主的 `pages`，在 `pages.json` 注册不带后缀的路径。
+输出目录位于 `native/android/build/uni/`。经典 UTS 和 uni-app x 共用
+`uts/Sandrox-Fluvetro`，由编译器按项目类型选择入口。legacy 使用 `legacy/Sandrox-Fluvetro`。
+示例使用 HBuilderX 5.26、Vue 3 和对应平台的离线 SDK。可将页面复制到宿主的 `pages`，在 `pages.json` 注册不带后缀的路径。
 
 | 模式 | 安装与页面入口 |
 | --- | --- |
 | `legacy` | `classicSdk` 指向包含 `SDK/libs/uniapp-v8-release.aar` 的目录。将插件目录放到 `nativeplugins/`，在清单中选择本地原生插件，使用 [nvue 页面](../uni/examples/GlassPage.nvue)。 |
-| `uts` | 将插件目录放到 `uni_modules/`。使用同一份 [nvue 页面](../uni/examples/GlassPage.nvue)，由 UTS 兼容模式注册组件。 |
+| `uts` | 将插件目录放到 `uni_modules/`。保留默认 easycom 扫描，直接使用同一份 [nvue 页面](../uni/examples/GlassPage.nvue)。 |
 | `x` | 将插件目录放到 `uni_modules/`。参考 [uvue 页面](../uni/examples/GlassPage.uvue)在 `native-view` 上绑定原生控件。 |
 
 Android 上经典两种方式都将 `fluvetro-source` 作为单独背景容器的直接子项，确保该容器保留原生 View。
@@ -70,13 +68,10 @@ Android 上经典两种方式都将 `fluvetro-source` 作为单独背景容器�
 iOS 经典页面仅挂载 `fluvetro-view`，参照示例用平台条件排除 `fluvetro-source`。
 普通 `app-vue` 页面无法用这条路径读取 WebView 的实时像素。
 
-手动集成经典 UTS 离线工程时，查看本次编译输出中
-`uni_modules/Sandrox-FluvetroClassic/utssdk/app-android/config.json` 的 `components`。
-若模板没有自动注册 `fluvetro-source` 和 `fluvetro-view`，在应用的
-`assets/dcloud_uniplugins.json` 的 `nativePlugins[].plugins` 中为它们各添加一项。
-`type` 填 `component`，`name` 和 `class` 原样取自对应的编译输出。类名通常分别以
-`FluvetroSourceComponent` 和 `FluvetroViewComponent` 结尾。保留已有插件，避免重复注册。
-Vapor 使用下述 `native-view` 入口。请独立安装 `x` 目录，避免把经典组件的注册信息带入 Vapor。
+经典 UTS 的 easycom 组件会在首次加载时注册原生视图。关闭自动扫描的项目可以在页面中从
+`@/uni_modules/Sandrox-Fluvetro/components/fluvetro-view/fluvetro-view.vue` 导入并注册
+`fluvetro-view`，Android 的 `fluvetro-source` 同理。离线工程需要编入模块导出的 Kotlin
+或 Swift 源文件和依赖，包括 iOS 的 `GlassNvueComponent.swift`。无需手动填写组件注册表。
 
 uni-app x 在 [native-view 的 init](https://doc.dcloud.net.cn/uni-app-x/component/native-view.html)
 中创建 `FluvetroView(event.detail.element, json)`，之后调用 `configure(json)`。

@@ -1,4 +1,4 @@
-"""Build a UIKit framework for a single local Uni runtime and Apple SDK."""
+"""Build a UIKit framework for a Uni plugin and Apple SDK."""
 import argparse
 import plistlib
 from pathlib import Path
@@ -8,7 +8,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def build(mode, sdk, classic, version):
+def build(mode, sdk, classic, version, simulator_arch):
     if (mode == "legacy") != (classic is not None):
         raise ValueError("Only the legacy component requires the classic iOS SDK")
     output = ROOT / "native/android/build/uni-ios" / mode
@@ -18,7 +18,9 @@ def build(mode, sdk, classic, version):
     simulator = sdk == "iphonesimulator"
     # In the classic 5.26 SDK the arm64 slice targets the device. The
     # simulator slice is x86_64. Vapor ships a separate simulator framework.
-    arch = "x86_64" if simulator and mode != "x" else "arm64"
+    if simulator_arch and (not simulator or classic):
+        raise ValueError("Only a UTS simulator build accepts a simulator architecture")
+    arch = (simulator_arch or "x86_64") if simulator else "arm64"
     # The arm64 simulator ABI starts at iOS 14. Keep the binary and its plist aligned.
     minimum = "14.0" if simulator and arch == "arm64" else "13.0"
     triple = f"{arch}-apple-ios{minimum}" + ("-simulator" if simulator else "")
@@ -68,8 +70,9 @@ def build(mode, sdk, classic, version):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--sdk", required=True, choices=("iphoneos", "iphonesimulator"))
-    parser.add_argument("--mode", required=True, choices=("legacy", "uts", "x"))
+    parser.add_argument("--mode", required=True, choices=("legacy", "uts"))
+    parser.add_argument("--simulator-arch", choices=("x86_64", "arm64"))
     parser.add_argument("--classic", type=Path)
     parser.add_argument("--version", required=True)
     args = parser.parse_args()
-    build(args.mode, args.sdk, args.classic, args.version)
+    build(args.mode, args.sdk, args.classic, args.version, args.simulator_arch)

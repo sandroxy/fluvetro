@@ -1,3 +1,4 @@
+// #ifdef UNI-APP-X
 import { GlassBinding } from 'Fluvetro'
 
 /** UIKit composites the views behind this element, without an Android source registration. */
@@ -21,3 +22,10 @@ export class FluvetroView {
     this.control = null
   }
 }
+// #endif
+
+// #ifndef UNI-APP-X
+export function installGlassComponents() {
+  GlassNvueComponent.register()
+}
+// #endif

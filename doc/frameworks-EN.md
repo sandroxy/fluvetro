@@ -52,20 +52,19 @@ and rebuild the custom runtime or app that contains the native components.
 ```sh
 native/android/gradlew -p native/android prepareUniLegacy -PclassicSdk=/path/to/classic/android
 native/android/gradlew -p native/android prepareUniUts
-native/android/gradlew -p native/android prepareUniX
 ```
 
-Find the plugin under `native/android/build/uni/<mode>/<plugin ID>`.
-Classic UTS uses `Sandrox-FluvetroClassic`. Legacy and x use `Sandrox-Fluvetro`
-in their respective directories. Each UTS package has its own entry point.
-Do not update one with the other.
+Look under `native/android/build/uni/`. Classic UTS and uni-app x share
+`uts/Sandrox-Fluvetro`. The compiler selects the entry point for your project.
+Legacy uses `legacy/Sandrox-Fluvetro`.
+
 The commands above package Android only. For both platforms append
 `-PiosSdk=iphoneos` to the chosen command. For `legacy` also append
 `-PclassicIosSdk=/path/to/classic/ios`, pointing to the directory containing
 `SDK/inc` and `SDK/Libs/DCUniBase.framework`. The arm64 dynamic framework
 targets the selected SDK and local Swift toolchain. To cross-compile for a simulator, use
 `-PiosSdk=iphonesimulator`. With the 5.26 offline SDKs, the classic modes
-target x86_64 and Vapor targets arm64. Check the host and runtime architecture
+target x86_64 by default. For Vapor, add `-PiosSimulatorArch=arm64`. Check the host and runtime architecture
 before use. Regenerate and replace the plugin when
 switching destinations. Embed and sign `Fluvetro.framework` in the app.
 The device framework targets iOS 13. The Vapor example targets iOS 15.
@@ -80,7 +79,7 @@ extension in `pages.json`.
 | Mode | Installation and page |
 | --- | --- |
 | `legacy` | Point `classicSdk` at the directory containing `SDK/libs/uniapp-v8-release.aar`. Copy the plugin directory to `nativeplugins/`, select the local native plugin in the app manifest and use the [nvue page](../uni/examples/GlassPage.nvue). |
-| `uts` | Copy the plugin directory to `uni_modules/`. UTS compatibility mode registers the components for the same [nvue page](../uni/examples/GlassPage.nvue). |
+| `uts` | Copy the plugin directory to `uni_modules/`. Keep the default easycom scanning enabled and use the same [nvue page](../uni/examples/GlassPage.nvue). |
 | `x` | Copy the plugin directory to `uni_modules/`. Follow the [uvue page](../uni/examples/GlassPage.uvue) to bind a native control to `native-view`. |
 
 On Android in both classic modes, place `fluvetro-source` directly inside a separate
@@ -90,16 +89,12 @@ to `fluvetro-view` through `configuration`. Read `event.detail` in
 marker with a platform check as shown in the example. This path cannot sample live WebView pixels in regular
 `app-vue` pages.
 
-For a manually assembled classic UTS offline project, inspect `components` in
-the compiler output at `uni_modules/Sandrox-FluvetroClassic/utssdk/app-android/config.json`.
-If the template leaves `fluvetro-source` and `fluvetro-view` unregistered, add
-one entry per component to `nativePlugins[].plugins` in the app's
-`assets/dcloud_uniplugins.json`. Set `type` to `component` and copy each
-`name` and full `class` from the corresponding generated entry. The classes
-typically end in `FluvetroSourceComponent` and `FluvetroViewComponent`,
-respectively. Preserve other plugins and avoid duplicate registrations.
-Install the `x` directory separately for Vapor so classic registrations stay out of its
-`native-view` integration.
+The classic UTS easycom components register the native views on first load.
+If automatic scanning is disabled, import and register `fluvetro-view` on the page
+from `@/uni_modules/Sandrox-Fluvetro/components/fluvetro-view/fluvetro-view.vue`.
+Do the same for `fluvetro-source` on Android. Offline builds must compile the
+exported Kotlin or Swift sources and include their dependencies. Include
+`GlassNvueComponent.swift` on iOS. No manual component registry entries are needed.
 
 In uni-app x, create `FluvetroView(event.detail.element, json)` in the
 [native-view init handler](https://doc.dcloud.net.cn/uni-app-x/component/native-view.html).

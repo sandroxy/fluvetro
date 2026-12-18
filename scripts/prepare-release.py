@@ -122,7 +122,7 @@ def npm_package(work):
 
 def uni_package(work, mode, aars):
     legacy = mode == "legacy"
-    package = "Sandrox-FluvetroClassic" if mode == "uts" else "Sandrox-Fluvetro"
+    package = "Sandrox-Fluvetro"
     root = BUILD / "uni" / mode / package
     entries = {}
     for path in root.rglob("*"):
@@ -156,7 +156,8 @@ def uni_package(work, mode, aars):
             re.findall(r"(?m)^\s*minos\s+(\S+)", build) == [info["MinimumOSVersion"]] and
             output("xcrun", "otool", "-D", binary).splitlines()[1:] == ["@rpath/Fluvetro.framework/Fluvetro"],
             f"Invalid iOS dynamic library in {mode}")
-    archive = work / f"fluvetro-uniapp-{mode}-{VERSION}.zip"
+    channel = "uniapp-legacy" if legacy else "uniapp"
+    archive = work / f"fluvetro-{channel}-{VERSION}.zip"
     write_zip(archive, {package + "/" + k: v for k, v in entries.items()} if legacy else entries)
     return archive
 
@@ -199,7 +200,7 @@ def main():
         require(output("git", "remote", "get-url", "origin") == POLICY["sourceRepository"], "Check origin")
         require(not output("git", "ls-remote", "--tags", "origin", "refs/tags/" + VERSION), "Remote tag already exists")
     subprocess.run([ANDROID / "gradlew", "-p", ANDROID, "--max-workers=3",
-                    "prepareReactNative", "prepareUniLegacy", "prepareUniUts", "prepareUniX",
+                    "prepareReactNative", "prepareUniLegacy", "prepareUniUts",
                     "-PiosSdk=iphoneos", f"-PclassicSdk={args.classic_sdk.resolve(strict=True)}",
                     f"-PclassicIosSdk={args.classic_ios_sdk.resolve(strict=True)}"], cwd=ROOT, check=True)
     destination = ROOT / ".build/releases"
@@ -212,7 +213,7 @@ def main():
                         "native/ios", "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "licenses"], cwd=ROOT, check=True)
         artifacts["native-ios-swift-package"] = swift
         artifacts["react-native-package"] = npm_package(work)
-        for mode in ("legacy", "uts", "x"):
+        for mode in ("legacy", "uts"):
             artifacts[f"uniapp-{mode}-package"] = uni_package(work, mode, aars)
         require(revision == commit(), "Source changed during preparation")
         freeze(work, artifacts, revision, bool(key))

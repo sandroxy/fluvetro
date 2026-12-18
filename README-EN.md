@@ -33,6 +33,7 @@ can explicitly publish settled SurfaceView frames for asynchronous local samplin
 
 Use native Android Views or UIKit. Both platforms support React Native, classic uni-app
 components (legacy and UTS for `app-nvue`), and uni-app x `native-view`.
+Classic UTS and uni-app x share the `Sandrox-Fluvetro` module.
 The current source cannot refract a regular `app-vue` page's WebView content.
 There is no Flutter adapter.
 

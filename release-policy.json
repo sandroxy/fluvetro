@@ -17,8 +17,7 @@
       "native-ios-swift-package",
       "react-native-package",
       "uniapp-legacy-package",
-      "uniapp-uts-package",
-      "uniapp-x-package"
+      "uniapp-uts-package"
     ],
     "conditional": {
       "androidMavenSigned": [

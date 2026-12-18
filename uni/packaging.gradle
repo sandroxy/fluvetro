@@ -1,6 +1,6 @@
 import groovy.json.JsonOutput
 
-// Prepare exactly one installable directory per runtime. SDK libraries are compile-only.
+// Classic nvue and Vapor consume the same uni_modules directory. SDK libraries are compile-only.
 def versionName = providers.gradleProperty("fluvetroVersion").get()
 def uni = rootProject.file("../../uni")
 def iosSdk = providers.gradleProperty("iosSdk").orNull
@@ -9,10 +9,14 @@ if (iosSdk != null && !(iosSdk in ["iphoneos", "iphonesimulator"])) {
     throw new GradleException("iosSdk must be iphoneos or iphonesimulator")
 }
 
-["legacy", "uts", "x"].each { mode ->
+def simulatorArch = providers.gradleProperty("iosSimulatorArch").getOrElse("x86_64")
+if (!(simulatorArch in ["x86_64", "arm64"])) {
+    throw new GradleException("iosSimulatorArch must be x86_64 or arm64")
+}
+
+["legacy", "uts"].each { mode ->
     def legacy = mode == "legacy"
-    // Classic components and Vapor expose different entry points and must never update each other.
-    def pluginId = mode == "uts" ? "Sandrox-FluvetroClassic" : "Sandrox-Fluvetro"
+    def pluginId = "Sandrox-Fluvetro"
     if (legacy && !findProject(":fluvetro-legacy")) return
     def components = ["fluvetro", "fluvetro-controls"]
     def metadata = [id: pluginId, name: pluginId, displayName: "Fluvetro", version: versionName,
@@ -31,19 +35,22 @@ if (iosSdk != null && !(iosSdk in ["iphoneos", "iphonesimulator"])) {
                 plugins: [[type: "component", name: "fluvetro-view", "class": "FLVUniControlComponent"]]]
         }
     } else {
-        def runtime = mode == "x" ? "uni-app-x" : "uni-app"
-        metadata.displayName = "Fluvetro 液态玻璃 " + (mode == "x" ? "uni-app x" : "nvue")
-        metadata.description = mode == "x" ? "通过 native-view 接入原生液态玻璃表面与选择器" : "用于经典 uni-app nvue 页面的原生液态玻璃组件"
-        metadata.keywords = ["液态玻璃", "原生组件", "选择器", "UTS", runtime]
-        metadata.engines = [HBuilderX: "^5.26", (runtime): "^5.26"]
+        metadata.displayName = "Fluvetro 液态玻璃"
+        metadata.description = "适用于经典 uni-app nvue 和 uni-app x Vapor 的原生液态玻璃表面与选择器"
+        metadata.keywords = ["液态玻璃", "选择器", "nvue", "UTS", "uni-app-x"]
+        metadata.engines = [HBuilderX: "^5.26", "uni-app": "^5.26", "uni-app-x": "^5.26"]
         metadata.dcloudext = [type: "uts", darkmode: "√", declaration: [
             ads: "无", permissions: "插件无需额外权限",
             data: "在设备上处理宿主指定的背景和控件内容，不上传或持久保存画面。"
         ]]
         def app = [android: [minVersion: "23", extVersion: versionName]]
-        if (iosSdk) app.ios = [minVersion: "13.0", extVersion: versionName]
-        if (mode == "uts") app.nvue = [minVersion: "", extVersion: versionName]
-        metadata.uni_modules = [dependencies: [], encrypt: [], platforms: [client: [(runtime): [app: app]]]]
+        // The plugin targets iOS 13. Both supported 5.26 hosts target iOS 15.
+        if (iosSdk) app.ios = [minVersion: "15", extVersion: versionName]
+        def supported = [minVersion: "", extVersion: versionName]
+        metadata.uni_modules = [dependencies: [], encrypt: [], platforms: [client: [
+            "uni-app": [vue: [vue2: "x", vue3: supported], app: app + [vue: "x", nvue: supported]],
+            "uni-app-x": [app: app]
+        ]]]
     }
     def output = layout.buildDirectory.dir("uni/$mode/$pluginId")
     def framework = iosSdk ? tasks.register("buildUni${mode.capitalize()}Ios", Exec) {
@@ -56,6 +63,10 @@ if (iosSdk != null && !(iosSdk in ["iphoneos", "iphonesimulator"])) {
         inputs.property("sdkPath", providers.exec { commandLine "xcrun", "--sdk", iosSdk, "--show-sdk-path" }.standardOutput.asText)
         outputs.dir(new File(stage, "Fluvetro.framework"))
         commandLine "python3", "-B", new File(uni, "ios.py"), "--sdk", iosSdk, "--mode", mode, "--version", versionName
+        if (!legacy && iosSdk == "iphonesimulator") {
+            inputs.property("simulatorArch", simulatorArch)
+            args "--simulator-arch", simulatorArch
+        }
         if (legacy) {
             inputs.dir(new File(uni, "legacy/ios"))
             if (classicIos) {
@@ -75,9 +86,9 @@ if (iosSdk != null && !(iosSdk in ["iphoneos", "iphonesimulator"])) {
         from(rootProject.file("../..")) { include "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md" }
         from(new File(uni, "$mode/readme.md"))
         from(new File(uni, "changelog.md"))
-        if (!legacy) from(new File(uni, "$mode/utssdk")) {
-            if (!iosSdk) exclude "app-ios/**"
-            into "utssdk"
+        if (!legacy) from(new File(uni, mode)) {
+            include "components/**/*.vue", "utssdk/**"
+            if (!iosSdk) exclude "utssdk/app-ios/**"
         }
         if (framework) from(framework) { into legacy ? "ios/Fluvetro.framework" : "utssdk/app-ios/Frameworks/Fluvetro.framework" }
         components.each { artifact ->
@@ -90,7 +101,6 @@ if (iosSdk != null && !(iosSdk in ["iphoneos", "iphonesimulator"])) {
             def dir = output.get().asFile
             new File(dir, "package.json").setText(JsonOutput.prettyPrint(JsonOutput.toJson(metadata)) + "\n", "UTF-8")
             if (!legacy && iosSdk) new File(dir, "utssdk/app-ios/config.json").setText('{"deploymentTarget":"13.0"}\n', "UTF-8")
-            if (!legacy) new File(dir, "utssdk/app-android/config.json").setText('{"minSdkVersion":23}\n', "UTF-8")
         }
     }
 }
