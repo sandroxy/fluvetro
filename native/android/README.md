@@ -10,7 +10,8 @@ API 33 及以上。所有接口、订阅和绘制在主线程调用。
 
 ## 本地依赖
 
-目前没有公开发布版本。安装 JDK 17 与 Android SDK 36，配置 `ANDROID_HOME` 或本目录
+1.0.0 发布到 Maven Central 后，在依赖仓库中启用 `mavenCentral()`，使用下方坐标即可。
+发布前或从源码集成时，安装 JDK 17 与 Android SDK 36，配置 `ANDROID_HOME` 或本目录
 被忽略的 `local.properties`，然后在仓库根目录执行：
 
 ```sh
@@ -25,7 +26,13 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven { url = uri(providers.gradleProperty("fluvetroRepository").get()) }
+        exclusiveContent {
+            forRepository { maven { url = uri(providers.gradleProperty("fluvetroRepository").get()) } }
+            filter {
+                includeModule("io.github.sandroxy", "fluvetro")
+                includeModule("io.github.sandroxy", "fluvetro-controls")
+            }
+        }
     }
 }
 ```
@@ -34,11 +41,11 @@ dependencyResolutionManagement {
 
 ```kotlin
 dependencies {
-    implementation("io.github.sandroxy:fluvetro:0.1.0-SNAPSHOT")
+    implementation("io.github.sandroxy:fluvetro:1.0.0")
 }
 ```
 
-此坐标是当前源码的本地开发版本，权威版本位置为 [gradle.properties](gradle.properties)。
+从源码构建时，版本以 [gradle.properties](gradle.properties) 为准。
 再次生成同版本本地制品后，使用 `--refresh-dependencies` 更新消费者缓存。
 也可以运行 `:fluvetro:assembleRelease`，将 `fluvetro/build/outputs/aar/fluvetro-release.aar`
 作为本地文件依赖。AAR 没有外部运行时依赖，并包含消费者 R8 规则与许可材料。
@@ -68,6 +75,11 @@ surface.setOnClickListener(view -> runApplicationAction());
 它直接录制硬件 TextureView，保留宿主监听器。普通构造器继续排除纹理。首帧时间戳为零、
 纹理未就绪时使用原生绘制。请在目标地图或视频组件中检查连续更新、遮挡与恢复。
 独立 SurfaceView、WebView 和受保护窗口不适用此路径。
+
+持续变化的背景会触发每个可见表面的局部取景和光学合成。共享会话可以统一管理预算，
+不会把多块玻璃的渲染成本降到一块。取景内容相同的控件可以共用一个 `ViewBackdrop`。
+若底栏还应折射上层内容，请为它指定能正确覆盖这些内容的独立背景分支。
+请在优化构建中分别检查滚动、缩放、交互和静止时的表现。
 
 对于受你控制、已取得取景许可的独立 SurfaceView，可在 API 33 及以上使用
 `new SurfaceBackdrop(surfaceView, window, backgroundColor)`。仅适用于能够明确通知画面变化的静止场景。

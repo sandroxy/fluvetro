@@ -5,13 +5,16 @@
 Android 适配器共用原生 `fluvetro-controls`，iOS 适配器共用 [UIKit 控件](../native/ios/README.md)。
 宿主传入配置并接收离散事件。材质、按压、选择预览与回弹由对应的原生实现处理。
 下列命令在仓库根目录执行，需要 JDK 17 和 Android SDK 36。构建 iOS 还需要 macOS、
-Xcode 26 及以上版本和 CocoaPods。制品供本地使用。
+Xcode 26 及以上版本和 CocoaPods。以下步骤可从源码生成本地制品。
 
 ## React Native
 
 以下接入方式适用于 React Native 0.81、React 19 和 React Native Gradle 插件。
 Android 工程的 `minSdk` 至少为 24。API 24 至 32 使用原生回退。
 iOS 最低为 15.1。两端的 Fabric 和 Paper 使用相同的 JS 接口。
+
+npm 和 Maven Central 均发布 1.0.0 后，可使用 `npm install @sandrox/fluvetro@1.0.0`，
+并在 Android 依赖仓库启用 `mavenCentral()`。发布前或本地开发时执行以下命令。
 
 ```sh
 native/android/gradlew -p native/android prepareReactNative
@@ -49,7 +52,9 @@ native/android/gradlew -p native/android prepareUniX
 经典模式为 x86_64，Vapor 为 arm64。还需匹配宿主和运行时支持的架构。切换目的地后重新生成并替换插件。
 将 `Fluvetro.framework` 嵌入应用并参与签名。经典工程最低 iOS 13，Vapor 示例使用 iOS 15。
 
-输出目录为 `native/android/build/uni/<模式>/Sandrox-Fluvetro`。示例使用 HBuilderX 5.26、
+输出目录为 `native/android/build/uni/<模式>/<插件 ID>`。经典 UTS 使用 `Sandrox-FluvetroClassic`，
+legacy 和 x 在各自目录使用 `Sandrox-Fluvetro`。两种 UTS 包入口不同，不能互相覆盖升级。
+示例使用 HBuilderX 5.26、
 Vue 3 和对应平台的离线 SDK。可将页面复制到宿主的 `pages`，在 `pages.json` 注册不带后缀的路径。
 
 | 模式 | 安装与页面入口 |
@@ -64,7 +69,7 @@ iOS 经典页面仅挂载 `fluvetro-view`，参照示例用平台条件排除 `f
 普通 `app-vue` 页面无法用这条路径读取 WebView 的实时像素。
 
 手动集成经典 UTS 离线工程时，查看本次编译输出中
-`uni_modules/Sandrox-Fluvetro/utssdk/app-android/config.json` 的 `components`。
+`uni_modules/Sandrox-FluvetroClassic/utssdk/app-android/config.json` 的 `components`。
 若模板没有自动注册 `fluvetro-source` 和 `fluvetro-view`，在应用的
 `assets/dcloud_uniplugins.json` 的 `nativePlugins[].plugins` 中为它们各添加一项。
 `type` 填 `component`，`name` 和 `class` 原样取自对应的编译输出。类名通常分别以

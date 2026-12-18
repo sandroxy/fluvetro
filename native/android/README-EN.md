@@ -12,7 +12,8 @@ for installation and configuration.
 
 ## Local dependency
 
-No version is publicly released. Install JDK 17 and Android SDK 36, configure
+Once 1.0.0 is on Maven Central, enable `mavenCentral()` and use the dependency below.
+For local builds, including prerelease testing, install JDK 17 and Android SDK 36, configure
 `ANDROID_HOME` or this directory's ignored `local.properties`, then run from the
 repository root:
 
@@ -29,7 +30,13 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven { url = uri(providers.gradleProperty("fluvetroRepository").get()) }
+        exclusiveContent {
+            forRepository { maven { url = uri(providers.gradleProperty("fluvetroRepository").get()) } }
+            filter {
+                includeModule("io.github.sandroxy", "fluvetro")
+                includeModule("io.github.sandroxy", "fluvetro-controls")
+            }
+        }
     }
 }
 ```
@@ -38,12 +45,11 @@ Add the dependency to the application module:
 
 ```kotlin
 dependencies {
-    implementation("io.github.sandroxy:fluvetro:0.1.0-SNAPSHOT")
+    implementation("io.github.sandroxy:fluvetro:1.0.0")
 }
 ```
 
-This is the source tree's local development coordinate. The authoritative version
-is in [gradle.properties](gradle.properties). After rebuilding local artifacts
+For local builds, use the version in [gradle.properties](gradle.properties). After rebuilding local artifacts
 under the same version, refresh consumer caches with `--refresh-dependencies`.
 Alternatively, run `:fluvetro:assembleRelease` and use
 `fluvetro/build/outputs/aar/fluvetro-release.aar` as a local file dependency. The
@@ -80,6 +86,12 @@ hardware TextureViews directly. The producer keeps its listener. The default
 constructor excludes textures. Missing buffers and a zero first timestamp
 use native fallback. Check live updates, overlap and resumption in the target
 map or video component. This path excludes SurfaceViews, WebViews and secure windows.
+
+A live background requires local sampling and optical composition for each visible
+surface. The session shares the resource budget. Each additional surface still has
+a rendering cost. Share one `ViewBackdrop` across controls with the same content.
+If a navigation bar should also refract overlays, give it a separate source branch
+containing those overlays. Check scrolling, zooming, interaction and rest in an optimized build.
 
 For an independently composed SurfaceView that you own and can sample, API 33+
 also supports `new SurfaceBackdrop(surfaceView, window, backgroundColor)`.

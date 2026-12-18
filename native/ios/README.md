@@ -4,6 +4,15 @@ Open the repository root as a local Swift package, link the `Fluvetro` product
 to your iOS target, and import `Fluvetro`. Build with Xcode 26 or later. The
 deployment target is iOS 13. Use UIKit objects on the main actor.
 
+Once the version tag is public, you can also add the package by URL:
+
+```swift
+.package(url: "https://github.com/sandroxy/fluvetro.git", exact: "1.0.0")
+```
+
+Link the product with `.product(name: "Fluvetro", package: "fluvetro")`.
+Keep the local Swift package when testing an unpublished build.
+
 ## Content and interactions
 
 Insert a `GlassSurface` above the views that should be visible through it.

@@ -1,6 +1,6 @@
 {
   "name": "@sandrox/fluvetro",
-  "version": "0.1.0-SNAPSHOT",
+  "version": "1.0.0",
   "description": "Native Android and UIKit glass surfaces and selection for React Native",
   "license": "Apache-2.0",
   "repository": {
@@ -9,6 +9,9 @@
     "directory": "react-native"
   },
   "private": true,
+  "publishConfig": {
+    "access": "public"
+  },
   "main": "src/index.tsx",
   "react-native": "src/index.tsx",
   "types": "src/index.tsx",
@@ -16,6 +19,7 @@
     "android/build.gradle",
     "android/src/main",
     "src",
+    "README.md",
     "ios",
     "FluvetroReactNative.podspec",
     "LICENSE",

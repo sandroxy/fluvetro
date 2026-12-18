@@ -1,7 +1,8 @@
 plugins { id "com.android.library"; id "maven-publish" }
 
-group = "io.github.sandroxy"
-version = providers.gradleProperty("fluvetroVersion").get()
+description = "Native Android library for iOS-inspired liquid glass materials and interactions."
+ext.publicationName = "Fluvetro"
+apply from: rootProject.file("publishing.gradle")
 
 android {
     namespace = "com.sandrox.fluvetro"
@@ -11,7 +12,6 @@ android {
         consumerProguardFiles "consumer-rules.pro"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-    publishing { singleVariant("release") { withSourcesJar(); withJavadocJar() } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
     sourceSets.androidTest.java.srcDir(rootProject.file("window-tests/src"))
     testOptions { targetSdk = 36 }
@@ -31,39 +31,3 @@ dependencies {
     androidTestImplementation "androidx.test.ext:junit:1.3.0"
 }
 tasks.withType(JavaCompile).configureEach { options.compilerArgs.addAll(["-Xlint:all", "-Werror"]) }
-
-def legalDirectory = layout.buildDirectory.dir("generated/legalResources")
-def legalResources = tasks.register("prepareLegalResources", Sync) {
-    into legalDirectory
-    from(rootProject.file("../../LICENSE")) { into "META-INF/fluvetro"; rename { "LICENSE.txt" } }
-    from(rootProject.file("../../NOTICE")) { into "META-INF/fluvetro"; rename { "NOTICE.txt" } }
-}
-android.sourceSets.main.resources.srcDir(legalDirectory)
-tasks.named("preBuild").configure { dependsOn(legalResources) }
-
-afterEvaluate {
-    ["sourceReleaseJar", "javaDocReleaseJar"].each { taskName ->
-        tasks.named(taskName, Jar) {
-            from([rootProject.file("../../LICENSE"), rootProject.file("../../NOTICE"),
-                  rootProject.file("../../THIRD_PARTY_NOTICES.md")]) { into "META-INF" }
-            from("src/main/resources") { include "META-INF/**" }
-        }
-    }
-    publishing {
-        publications {
-            release(MavenPublication) {
-                from components.release
-                pom {
-                    name = "Fluvetro"
-                    description = "Native Android library for iOS-inspired liquid glass materials and interactions."
-                    url = "https://github.com/sandroxy/fluvetro"
-                    licenses { license { name = "Apache License, Version 2.0"; url = "https://www.apache.org/licenses/LICENSE-2.0.txt" } }
-                    scm { url = "https://github.com/sandroxy/fluvetro"; connection = "scm:git:https://github.com/sandroxy/fluvetro.git" }
-                    developers { developer { id = "sandroxy"; name = "SandroX"; url = "https://github.com/sandroxy" } }
-                }
-            }
-        }
-        // Local binary integration only. No remote publication is configured.
-        repositories { maven { name = "localArtifacts"; url = rootProject.layout.buildDirectory.dir("repository") } }
-    }
-}

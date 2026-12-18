@@ -43,7 +43,8 @@ to refract the inset panel, icons and text together. The clear rim reveals
 the background and disperses colors. Reduce Motion disables this preview.
 Both platforms share default tint values. Refraction and lighting respond to
 the platform, backdrop and system preferences.
-Artifacts are available only through local builds. Verify appearance, interaction and performance in the target app.
+This source tree targets 1.0.0. Use local builds until the corresponding artifacts are published.
+Verify appearance, interaction and performance in the target app.
 
 ## Integration
 
@@ -62,6 +63,7 @@ temporarily hidden and close it when the logical owner is destroyed.
 - [Material contract](doc/materials.md): defaults, background capabilities,
   interaction semantics, resources and failure ownership.
 - [Development and checks](DEVELOPMENT.md): build entry points and verification scope.
+- See the [changelog](CHANGELOG.md) for version history and [release guide](RELEASING.md) for package preparation.
 - [Third-party sources and licenses](THIRD_PARTY_NOTICES.md).
 
 Original code uses [Apache-2.0](LICENSE). Source attribution and modification

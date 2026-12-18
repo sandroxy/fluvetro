@@ -1,0 +1,61 @@
+# Fluvetro distribution
+
+The Gradle version in `native/android/gradle.properties` and the npm version in
+`react-native/package.json` must agree. Update the integration examples, package
+notes and changelog with the same version. Check [development requirements](DEVELOPMENT.md)
+and [release policy](release-policy.json) before freezing the source commit.
+
+## Build locally
+
+Use a clean checkout, Python 3.11+, JDK 17, the Android SDK, Xcode 26 or later,
+Node with npm, and the DCloud 5.26 classic offline SDKs for both platforms.
+`CLASSIC_ANDROID` contains `SDK/libs/uniapp-v8-release.aar`.
+`CLASSIC_IOS` contains `SDK/inc` and `SDK/Libs/DCUniBase.framework`.
+Keep these SDKs and signing material outside the checkout.
+
+```sh
+python3 -B scripts/prepare-release.py \
+  --classic-sdk "$CLASSIC_ANDROID" --classic-ios-sdk "$CLASSIC_IOS" --rehearsal
+```
+
+This builds the local Maven repository, Swift package archive, npm tarball and
+three Uni archives. The output under `.build/releases/<candidate-id>` includes a
+manifest with the Git commit, byte counts, SHA-256 digests and required checks.
+The rehearsal is unsigned and ineligible for acceptance. No command in the
+producer uploads artifacts, creates tags or edits the remote repository.
+
+## Freeze a candidate
+
+Confirm the public coordinates and tag are available. After authorization to
+sign, use the same command with `--signing-fingerprint "$GPG_FINGERPRINT"` in
+place of `--rehearsal`. The key must be available to GnuPG and its public key
+must be discoverable by Maven Central. This also builds a signed Central bundle.
+Use the full fingerprint. Validate the detached signatures against the intended
+release identity. Keep the candidate directory intact. A rebuild with different
+bytes needs separate verification.
+
+Pass the absolute path to `candidate.json` to the independent verifier in
+[integrated-plugins](https://github.com/sandroxy/integrated-plugins).
+Run the automatic targets and review each device target in the policy, including
+both RN architectures and both OSes in each Uni mode. Retain the verifier receipt
+bound to the exact candidate, source commit and artifact set. A local source
+gallery, an unsigned rehearsal or a successful compile alone cannot establish acceptance.
+
+## Publish only after acceptance and explicit authorization
+
+1. Check the receipt and signer, prepare release notes, and point the annotated
+   version tag at the accepted commit. Swift Package Manager uses this repository
+   and the plain semantic version tag.
+2. Submit the signed Central bundle and confirm that both Maven modules resolve
+   in a clean consumer. See the [Central requirements](https://central.sonatype.org/publish/requirements/).
+3. Publish the accepted `sandrox-fluvetro-<version>.tgz` to npm with public
+   access. Keep the source directory private. The prepared tarball includes the
+   UIKit core and license files.
+4. Use the separate classic UTS and uni-app x module directories for
+   [DCloud submission](https://uniapp.dcloud.net.cn/plugin/publish.html).
+   Verify the IDs, platform declarations, listing, examples and imported files.
+   Distribute the legacy native plugin as a separate download.
+5. Publish the reviewed archives and hashes with the GitHub release. Reinstall
+   from public channels before recording a stable version in the verifier.
+   Do not repack accepted files or substitute locally built dependencies when
+   testing the published version.

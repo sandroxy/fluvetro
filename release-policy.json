@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "kind": "plugin-release-policy",
+  "plugin": "fluvetro",
+  "sourceRepository": "https://github.com/sandroxy/fluvetro.git",
+  "verifierRepository": "https://github.com/sandroxy/integrated-plugins.git",
+  "candidateSchemaVersion": 2,
+  "acceptanceReceiptSchemaVersion": 2,
+  "qualifications": [
+    "androidMavenSigned",
+    "artifactProvenanceVerified",
+    "canonicalTagUnused"
+  ],
+  "artifactRoles": {
+    "required": [
+      "native-android-maven-repository",
+      "native-ios-swift-package",
+      "react-native-package",
+      "uniapp-legacy-package",
+      "uniapp-uts-package",
+      "uniapp-x-package"
+    ],
+    "conditional": {
+      "androidMavenSigned": [
+        "native-android-maven-central-bundle"
+      ]
+    }
+  },
+  "acceptance": {
+    "automatedTargets": [
+      "android",
+      "ios",
+      "react-native-android",
+      "react-native-ios",
+      "uniapp-legacy",
+      "uniapp-uts",
+      "uniapp-x"
+    ],
+    "manualTargets": [
+      "android-device",
+      "ios-device",
+      "react-native-android-device",
+      "react-native-ios-device",
+      "uniapp-legacy-device",
+      "uniapp-uts-device",
+      "uniapp-x-device"
+    ]
+  }
+}

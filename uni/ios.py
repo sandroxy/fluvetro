@@ -8,7 +8,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def build(mode, sdk, classic):
+def build(mode, sdk, classic, version):
     if (mode == "legacy") != (classic is not None):
         raise ValueError("Only the legacy component requires the classic iOS SDK")
     output = ROOT / "native/android/build/uni-ios" / mode
@@ -34,7 +34,9 @@ def build(mode, sdk, classic):
     module = modules / (f"{arch}-apple-ios" + ("-simulator" if simulator else "") + ".swiftmodule")
     swift = ["xcrun", "--sdk", sdk, "swiftc", *target, "-sdk", sdk_root, "-parse-as-library",
              "-module-name", "Fluvetro", "-O", "-emit-library", "-emit-module", "-emit-module-path", module,
-             "-emit-objc-header-path", headers / "Fluvetro-Swift.h", "-Xlinker", "-install_name",
+             "-swift-version", "5", "-enable-library-evolution", "-emit-module-interface-path", module.with_suffix(".swiftinterface"),
+             "-file-prefix-map", f"{ROOT}=.", "-emit-objc-header-path", headers / "Fluvetro-Swift.h",
+             "-Xlinker", "-install_name",
              "-Xlinker", "@rpath/Fluvetro.framework/Fluvetro", "-o", bundle / "Fluvetro"]
     sources = sorted((ROOT / "native/ios/Sources/Fluvetro").glob("*.swift"))
     if not classic:
@@ -53,8 +55,12 @@ def build(mode, sdk, classic):
                         "-o", obj], check=True)
         swift.extend([obj, "-F", classic / "SDK/Libs", "-framework", "DCUniBase"])
     subprocess.run([*swift, *sources], check=True)
+    # Compiler diagnostics and source-location tables include local paths.
+    for suffix in [".swiftsourceinfo", ".abi.json", ".private.swiftinterface"]:
+        module.with_suffix(suffix).unlink(missing_ok=True)
     info = dict(CFBundleExecutable="Fluvetro", CFBundleName="Fluvetro", CFBundlePackageType="FMWK",
-                CFBundleIdentifier="io.github.sandroxy.fluvetro", CFBundleVersion="1", MinimumOSVersion=minimum,
+                CFBundleIdentifier="io.github.sandroxy.fluvetro", CFBundleVersion="1",
+                CFBundleShortVersionString=version, MinimumOSVersion=minimum,
                 CFBundleInfoDictionaryVersion="6.0", CFBundleSupportedPlatforms=["iPhoneSimulator" if simulator else "iPhoneOS"])
     (bundle / "Info.plist").write_bytes(plistlib.dumps(info))
 
@@ -64,5 +70,6 @@ if __name__ == "__main__":
     parser.add_argument("--sdk", required=True, choices=("iphoneos", "iphonesimulator"))
     parser.add_argument("--mode", required=True, choices=("legacy", "uts", "x"))
     parser.add_argument("--classic", type=Path)
+    parser.add_argument("--version", required=True)
     args = parser.parse_args()
-    build(args.mode, args.sdk, args.classic)
+    build(args.mode, args.sdk, args.classic, args.version)

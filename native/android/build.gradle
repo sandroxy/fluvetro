@@ -19,4 +19,11 @@ tasks.register("prepareReactNative", Sync) {
     from(rootProject.file("../ios/Sources/Fluvetro")) { into "ios/Core" }
     from(rootProject.file("../..")) { include "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md" }
     into(layout.buildDirectory.dir("react-native"))
+    // Only the assembled package contains the native iOS core and the complete license set.
+    doLast {
+        def manifest = new File(destinationDir, "package.json")
+        def distribution = new groovy.json.JsonSlurper().parse(manifest)
+        distribution.remove("private")
+        manifest.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(distribution)) + "\n", "UTF-8")
+    }
 }

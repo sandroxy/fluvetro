@@ -79,7 +79,7 @@ build with no source-project substitution:
 native/android/gradlew -p native/android :fluvetro:publishReleasePublicationToLocalArtifactsRepository
 native/android/gradlew -p testing/android-consumer \
   -PfluvetroRepository=/absolute/path/to/local/repository \
-  -PfluvetroVersion=0.1.0-SNAPSHOT verifyBinaryInput assembleRelease lintRelease
+  -PfluvetroVersion=1.0.0 verifyBinaryInput assembleRelease lintRelease
 ```
 
 Use the version from `native/android/gradle.properties`. The first command creates

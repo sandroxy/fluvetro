@@ -1,0 +1,47 @@
+// Shared distribution contract for the two independently consumable Android libraries.
+group = "io.github.sandroxy"
+version = providers.gradleProperty("fluvetroVersion").get()
+
+android.publishing.singleVariant("release") { withSourcesJar(); withJavadocJar() }
+
+def sourceRoot = rootProject.file("../..")
+def licenseFiles = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"].collect { new File(sourceRoot, it) }
+def legalDirectory = layout.buildDirectory.dir("generated/legalResources")
+def legalResources = tasks.register("prepareLegalResources", Sync) {
+    into legalDirectory
+    from(licenseFiles) {
+        into "META-INF/${project.name}"
+        rename { name -> name.endsWith(".md") ? name : "${name}.txt" }
+    }
+}
+android.sourceSets.main.resources.srcDir(legalDirectory)
+tasks.named("preBuild").configure { dependsOn(legalResources) }
+
+afterEvaluate {
+    ["sourceReleaseJar", "javaDocReleaseJar"].each { taskName ->
+        tasks.named(taskName, Jar) {
+            from(licenseFiles) { into "META-INF" }
+            from("src/main/resources") { include "META-INF/**" }
+        }
+    }
+    publishing {
+        publications {
+            release(MavenPublication) {
+                from components.release
+                pom {
+                    name = project.ext.publicationName
+                    description = project.description
+                    url = "https://github.com/sandroxy/fluvetro"
+                    licenses { license { name = "Apache License, Version 2.0"; url = "https://www.apache.org/licenses/LICENSE-2.0.txt" } }
+                    scm {
+                        url = "https://github.com/sandroxy/fluvetro"
+                        connection = "scm:git:https://github.com/sandroxy/fluvetro.git"
+                        developerConnection = "scm:git:ssh://git@github.com/sandroxy/fluvetro.git"
+                    }
+                    developers { developer { id = "sandroxy"; name = "SandroX"; url = "https://github.com/sandroxy" } }
+                }
+            }
+        }
+        repositories { maven { name = "localArtifacts"; url = rootProject.layout.buildDirectory.dir("repository") } }
+    }
+}
