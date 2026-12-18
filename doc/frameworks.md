@@ -50,7 +50,9 @@ native/android/gradlew -p native/android prepareUniX
 `SDK/inc` 和 `SDK/Libs/DCUniBase.framework`。产物包含匹配当前 Xcode 的 arm64 动态框架。
 交叉编译模拟器框架可改用 `-PiosSdk=iphonesimulator`。对应 5.26 离线 SDK，
 经典模式为 x86_64，Vapor 为 arm64。还需匹配宿主和运行时支持的架构。切换目的地后重新生成并替换插件。
-将 `Fluvetro.framework` 嵌入应用并参与签名。经典工程最低 iOS 13，Vapor 示例使用 iOS 15。
+将 `Fluvetro.framework` 嵌入应用并参与签名。插件的真机框架最低支持 iOS 13，Vapor 示例使用 iOS 15。
+应用最低版本还取决于宿主和运行时。经典离线 SDK 5.26 的 `DCloudUTSExtAPI.framework` 以 iOS 15 为目标。
+需要兼容 iOS 13 或 14 时，请先核实应用实际链接的每个框架支持相应版本。
 
 输出目录为 `native/android/build/uni/<模式>/<插件 ID>`。经典 UTS 使用 `Sandrox-FluvetroClassic`，
 legacy 和 x 在各自目录使用 `Sandrox-Fluvetro`。两种 UTS 包入口不同，不能互相覆盖升级。

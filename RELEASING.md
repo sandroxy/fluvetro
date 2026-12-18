@@ -35,7 +35,9 @@ release identity. Keep the candidate directory intact. A rebuild with different
 bytes needs separate verification.
 
 Pass the absolute path to `candidate.json` to the independent verifier in
-[integrated-plugins](https://github.com/sandroxy/integrated-plugins).
+[integrated-plugins](https://github.com/sandroxy/integrated-plugins/blob/master/verification/fluvetro/README.md).
+Make the trusted public key available to the verifier and set
+`FLUVETRO_SIGNING_FINGERPRINT` to the independently confirmed fingerprint.
 Run the automatic targets and review each device target in the policy, including
 both RN architectures and both OSes in each Uni mode. Retain the verifier receipt
 bound to the exact candidate, source commit and artifact set. A local source

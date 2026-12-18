@@ -68,7 +68,10 @@ targets the selected SDK and local Swift toolchain. To cross-compile for a simul
 target x86_64 and Vapor targets arm64. Check the host and runtime architecture
 before use. Regenerate and replace the plugin when
 switching destinations. Embed and sign `Fluvetro.framework` in the app.
-Classic projects require at least iOS 13. The Vapor example targets iOS 15.
+The device framework targets iOS 13. The Vapor example targets iOS 15.
+The app must also meet the requirements of its host and runtime. The classic 5.26
+offline SDK ships a `DCloudUTSExtAPI.framework` built for iOS 15. Before supporting
+iOS 13 or 14, check the deployment targets of all frameworks linked into the app.
 
 The examples target HBuilderX 5.26, Vue 3 and the matching offline SDKs.
 Copy a page to the app's `pages` directory and register its path without the

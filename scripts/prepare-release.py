@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import plistlib
 import re
 import subprocess
 import tarfile
@@ -140,8 +141,21 @@ def uni_package(work, mode, aars):
         require(prefix + "fluvetro-legacy-release.aar" in entries, "Missing nvue component")
     for name in ("readme.md", "changelog.md", "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"):
         require(name in entries, f"Missing {name}")
-    framework = "ios/" if legacy else "utssdk/app-ios/Frameworks/"
-    require(framework + "Fluvetro.framework/Fluvetro" in entries, "Missing iOS framework")
+    framework = ("ios/" if legacy else "utssdk/app-ios/Frameworks/") + "Fluvetro.framework/"
+    info = plistlib.loads(entries[framework + "Info.plist"])
+    require(info["CFBundleSupportedPlatforms"] == ["iPhoneOS"] and info["CFBundleShortVersionString"] == VERSION,
+            f"Unexpected iOS platform or version in {mode}")
+    require(entries.get(framework + "Modules/Fluvetro.swiftmodule/arm64-apple-ios.swiftinterface"),
+            f"Missing arm64 Swift interface in {mode}")
+    # Simulator frameworks can also contain arm64. Check the binary's platform
+    # and deployment target independently of the package metadata.
+    binary = root / framework / "Fluvetro"
+    build = output("xcrun", "vtool", "-show-build", binary)
+    require(output("xcrun", "lipo", "-archs", binary) == "arm64" and
+            re.findall(r"(?m)^\s*platform\s+(\S+)", build) == ["IOS"] and
+            re.findall(r"(?m)^\s*minos\s+(\S+)", build) == [info["MinimumOSVersion"]] and
+            output("xcrun", "otool", "-D", binary).splitlines()[1:] == ["@rpath/Fluvetro.framework/Fluvetro"],
+            f"Invalid iOS dynamic library in {mode}")
     archive = work / f"fluvetro-uniapp-{mode}-{VERSION}.zip"
     write_zip(archive, {package + "/" + k: v for k, v in entries.items()} if legacy else entries)
     return archive
