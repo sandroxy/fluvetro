@@ -7,6 +7,7 @@ from pathlib import Path
 import plistlib
 import re
 import subprocess
+import sys
 import tarfile
 import tempfile
 import zipfile
@@ -18,6 +19,7 @@ POLICY = json.loads((ROOT / "release-policy.json").read_bytes())
 VERSION = json.loads((ROOT / "react-native/package.json").read_bytes())["version"]
 MODULES = ("fluvetro", "fluvetro-controls")
 GROUP = "io.github.sandroxy"
+MAVEN_CHECKSUMS = ("md5", "sha1", "sha256")
 
 
 def require(condition, message):
@@ -68,18 +70,32 @@ def maven(work, key):
             payload[name] = data
             if suffix == ".aar":
                 aars[module] = data
-            if suffix == ".module":
-                metadata = json.loads(data)
-                component = metadata["component"]
-                require((component["group"], component["module"], component["version"]) ==
-                        (GROUP, module, VERSION), f"Unexpected component in {name}")
-                for variant in metadata["variants"]:
-                    for item in variant.get("files", []):
-                        file = BUILD / "repository" / directory / item["url"]
-                        require(digest(file.read_bytes()) == item["sha256"], f"Stale metadata for {file.name}")
+        stem = f"{directory}/{module}-{VERSION}"
+        metadata = json.loads(payload[stem + ".module"])
+        component = metadata["component"]
+        require((component["group"], component["module"], component["version"]) ==
+                (GROUP, module, VERSION), f"Unexpected component in {stem}.module")
+        # Verify what Gradle will resolve against the actual bytes being archived.
+        # A detached classifier alone does not expose a documentation variant.
+        expected_docs = {kind: f"{module}-{VERSION}-{kind}.jar" for kind in ("sources", "javadoc")}
+        for variant in metadata["variants"]:
+            attributes = variant["attributes"]
+            kind = attributes.get("org.gradle.docstype")
+            items = variant.get("files", [])
+            if kind or attributes.get("org.gradle.category") == "documentation":
+                require(attributes.get("org.gradle.category") == "documentation"
+                        and attributes.get("org.gradle.usage") == "java-runtime"
+                        and kind in expected_docs and len(items) == 1 and items[0]["url"] == expected_docs[kind],
+                        f"Invalid documentation variant for {module}")
+                del expected_docs[kind]
+            for item in items:
+                path = directory + "/" + item["url"]
+                require(path in payload and digest(payload[path]) == item["sha256"]
+                        and len(payload[path]) == item["size"], f"Stale metadata for {path}")
+        require(not expected_docs, f"Missing documentation variants for {module}: {sorted(expected_docs)}")
     files = dict(payload)
     for name, data in payload.items():
-        for algorithm in ("md5", "sha1", "sha256", "sha512"):
+        for algorithm in MAVEN_CHECKSUMS:
             files[name + "." + algorithm] = hashlib.new(algorithm, data).hexdigest().encode()
     repo = work / f"fluvetro-maven-{VERSION}.zip"
     write_zip(repo, files)
@@ -92,6 +108,9 @@ def maven(work, key):
                 files[name + ".asc"] = sign(file, key)
         central = work / f"fluvetro-central-{VERSION}.zip"
         write_zip(central, files)
+        print(f"Central bundle: {len(MODULES)} modules, {len(files)} files, "
+              f"{sum(map(len, files.values()))} bytes uncompressed, {central.stat().st_size} bytes ZIP.",
+              file=sys.stderr)
         artifacts["native-android-maven-central-bundle"] = central
     return artifacts, aars
 

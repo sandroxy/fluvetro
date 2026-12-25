@@ -24,6 +24,28 @@ manifest with the Git commit, byte counts, SHA-256 digests and required checks.
 The rehearsal is unsigned and ineligible for acceptance. No command in the
 producer uploads artifacts, creates tags or edits the remote repository.
 
+## Android publication contents
+
+Publish the two modules in a single deployment. Each module supplies an AAR, POM,
+Gradle module metadata, sources JAR and Javadoc JAR. The Java libraries use the
+JDK 17 standard doclet with the release compiler's sources and classpath. Keep
+the search indexes, type and member pages, navigation, legal notices and Gradle
+documentation variants when changing the toolchain.
+
+Each payload has MD5, SHA-1 and SHA-256 sidecars and one detached signature in
+the signed bundle. Signatures have no sidecars. This gives 25 files per module.
+SHA-512 values embedded in Gradle metadata are independent of the sidecars.
+Keep frozen archives intact, including the SHA-512 sidecars in 1.0.0.
+
+Before submission, select the organization that owns `io.github.sandroxy` in
+[Central Portal](https://central.sonatype.com/publishing). Review the reported
+file count, uncompressed bytes and ZIP size alongside the monthly file, size
+and release allowances in Usage Center. Account for other plugins published by
+the same organization. Review
+[Central's requirements](https://central.sonatype.org/publish/requirements/)
+when changing the inventory. A published version always uses the files and
+acceptance receipt from its original freeze.
+
 ## Freeze a candidate
 
 Confirm the public coordinates and tag are available. After authorization to
