@@ -77,21 +77,33 @@ and its accepted receipt. Keep the trusted key and fingerprint from acceptance.
 Run the tools from the updated default branch with the tag available locally.
 They read the tagged Git objects even if the branch has advanced.
 
+Build the standalone static XCFramework from the native Swift files in
+`native/ios/Sources/Fluvetro` at the tag. Keep the ZIP and its adjacent
+`build.json` together. This is a separate binary distribution of the tagged
+code. The original candidate and receipt cover the source package. Verify
+the binary independently before uploading it.
+
 ```sh
 export FLUVETRO_SIGNING_FINGERPRINT="$GPG_FINGERPRINT"
+VERSION=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$CANDIDATE")
+XCFRAMEWORK=$(python3 -B scripts/build-xcframework.py --version "$VERSION")
 python3 -B scripts/publish-accepted.py \
-  --candidate "$CANDIDATE" --acceptance "$ACCEPTANCE" --channel github
+  --candidate "$CANDIDATE" --acceptance "$ACCEPTANCE" \
+  --channel github --xcframework "$XCFRAMEWORK"
 ```
 
-The command checks the candidate identity, all six archives, automated run
-evidence, device results, Maven signatures and tagged inputs. Only `github`
-writes files, under `.build/publication/<candidate-id>/`. The other channel
-values are `maven`, `npm` and `uniapp`. Each prints instructions for that
-channel. Nothing is uploaded. After changing the tools, exercise the release
-checks offline with the same inputs and simulated service responses.
+The handoff checks all six frozen archives, automated and device results,
+Maven signatures, the tagged source tree and the binary build record. The
+`github` command prints the index digest and stages eight attachments in
+`.build/publication/<candidate-id>-<index-digest-prefix>/`. Keep this directory
+and the reviewed digest for the public download check. For `maven`, `npm` and
+`uniapp`, omit `--xcframework`. These commands only print local instructions.
+Exercise the release checks with simulated service responses after changing
+the tools.
 
 ```sh
-python3 -B scripts/test-release.py --candidate "$CANDIDATE" --acceptance "$ACCEPTANCE"
+python3 -B scripts/test-release.py --candidate "$CANDIDATE" \
+  --acceptance "$ACCEPTANCE" --xcframework "$XCFRAMEWORK"
 ```
 
 ## Publish only after acceptance and explicit authorization
@@ -104,18 +116,26 @@ destination first. Skip completed steps and stop on conflicting bytes.
 ### 1. GitHub Release
 
 In [Releases](https://github.com/sandroxy/fluvetro/releases), choose the existing
-tag and title the release `Fluvetro <version>`. Summarize the changes and link
-the tagged changelog and integration guides. Check that the release can accept
+tag. Write a concise title and describe the changes for consumers. Link to
+the changelog and integration guides. Check that the release can accept
 additional assets after publication for the Android mirror step. If releases
 are immutable, resolve the upload order before publishing.
 
-Attach only the files printed by `--channel github`. These are the local Maven
-repository ZIP, Swift package ZIP, npm tarball, shared Uni ZIP, legacy Uni ZIP,
-their individual `.sha256` files and `fluvetro-native-<version>.json`. The index
-binds the commit to the five archive hashes and both AAR hashes. The Maven
-repository and Swift archives also supply the stable consumers. Keep the
-Central upload ZIP, candidate manifest, receipt and local evidence private.
-Publish a stable release and compare its downloads with the staged files.
+Attach only the files printed by `--channel github`.
+
+| Attachment | Verification |
+| --- | --- |
+| `fluvetro-<version>.xcframework.zip` | SHA-256 in the native index |
+| `fluvetro-react-native-<version>.tgz` | Original npm tarball with a public filename and matching `.sha256` |
+| `fluvetro-uniapp-<version>.zip` and `fluvetro-uniapp-legacy-<version>.zip` | Original archives with one `.sha256` each |
+| `fluvetro-native-<version>.json` | Compare with the locally reviewed index digest |
+
+The index binds the commit and source digest, the XCFramework build, both
+Android libraries, all ten Maven payloads and the adapter archives. Check
+the XCFramework independently in a consumer that links no Swift package.
+Keep the local Maven repository, Swift source archive, Central upload ZIP,
+binary build record, candidate, receipt and test evidence private. Compare
+the public downloads with the staged files.
 
 ### 2. Maven Central
 
@@ -128,7 +148,21 @@ consumer resolve `io.github.sandroxy:fluvetro` alone and
 
 ### 3. Android mirrors
 
-Run **Mirror Android AAR**. It checks the stable release, tagged inputs,
+Once both artifacts are available on Central, rehearse the final twelve
+attachments locally. Set `PREPARED` to the eight-file staging directory
+and `REVIEW` to a new directory.
+
+```sh
+python3 -B scripts/verify-release.py --version "$VERSION" --channel android \
+  --prepared "$PREPARED" --directory "$REVIEW"
+```
+
+Use the verifier's `--distribution` mode with the index in `REVIEW` and
+the digest from the handoff. Exercise the Swift package and standalone
+XCFramework separately. Verify Android and the affected adapters. This
+rehearsal does not establish that the public mirrors are available.
+
+After authorization, run **Mirror Android AAR**. It checks the stable release, tagged inputs,
 checksums and both Central downloads, then appends two AARs and their
 `.sha256` files. Any existing mirror filename stops the run. After an
 interruption, verify the files already present and recover only missing
@@ -174,5 +208,7 @@ and compare the code, libraries, platform declarations and configuration.
 Review any marketplace metadata normalization and test the examples.
 
 Reinstall from the public channels without local substitutions. Record the
-stable version in the verifier only after public acceptance, using the five
-published archives, their download URLs, sizes and accepted digests.
+stable version in the verifier only after public acceptance. Pin the native
+index, both AARs, XCFramework, RN tarball and both Uni archives by their
+release URLs, sizes and accepted SHA-256 values. The verifier obtains the
+Swift package from the tag and the other Maven payloads from Central.

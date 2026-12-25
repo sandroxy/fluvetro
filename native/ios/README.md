@@ -11,6 +11,21 @@ Link the product with `.product(name: "Fluvetro", package: "fluvetro")`.
 For a local build, add the repository root as a local package instead.
 Import `Fluvetro` in your UIKit code and call its APIs on the main actor.
 
+## Static XCFramework
+
+For releases that include `fluvetro-<version>.xcframework.zip`, compare its
+SHA-256 with the matching entry in `fluvetro-native-<version>.json` on
+[GitHub Releases](https://github.com/sandroxy/fluvetro/releases).
+Extract `Fluvetro.xcframework` and add it to the app target under
+**Frameworks, Libraries, and Embedded Content**. Select **Do Not Embed**.
+The binary includes arm64 for devices and arm64 and x86_64 for the simulator.
+Use the same `import Fluvetro` and UIKit APIs. Include the bundled notices
+when distributing your app.
+
+Choose one integration per target. The Swift package, static XCFramework,
+React Native adapter and Uni plugins each supply the native implementation.
+Linking two copies can cause duplicate symbols or conflicting types.
+
 ## Content and interactions
 
 Insert a `GlassSurface` above the views that should be visible through it.

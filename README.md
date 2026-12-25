@@ -35,7 +35,7 @@ iOS 原生支持 iOS 13 及以上，iOS 26 及以上使用系统液态玻璃，�
 | 平台 | 1.0.0 安装方式 | 指南 |
 | --- | --- | --- |
 | Android | [Maven Central](https://central.sonatype.com/artifact/io.github.sandroxy/fluvetro) · `io.github.sandroxy:fluvetro:1.0.0` | [原生 View](native/android/README.md) |
-| iOS | 在 Swift Package Manager 中添加 `https://github.com/sandroxy/fluvetro.git`，选择版本 `1.0.0` | [UIKit](native/ios/README.md) |
+| iOS | 在 Swift Package Manager 中添加 `https://github.com/sandroxy/fluvetro.git`，选择版本 `1.0.0`。如发行页附有 XCFramework，也可选用该静态库 | [UIKit](native/ios/README.md) |
 | React Native | [npm](https://www.npmjs.com/package/@sandrox/fluvetro) · `npm install @sandrox/fluvetro@1.0.0` | [Fabric 与 Paper](doc/frameworks.md#react-native) |
 | 经典 uni-app UTS 与 uni-app x | 从 [DCloud 插件市场](https://ext.dcloud.net.cn/plugin?name=Sandrox-Fluvetro) 导入 `Sandrox-Fluvetro` | [nvue 与 Vapor](doc/frameworks.md#经典-uni-app-与-uni-app-x) |
 | 经典 uni-app legacy | 从 [GitHub Releases](https://github.com/sandroxy/fluvetro/releases) 下载 `fluvetro-uniapp-legacy-1.0.0.zip` | [原生插件](doc/frameworks.md#经典-uni-app-与-uni-app-x) |

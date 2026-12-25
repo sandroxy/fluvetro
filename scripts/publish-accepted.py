@@ -10,7 +10,7 @@ import shlex
 import subprocess
 import tempfile
 
-from release_assets import ROOT, ORIGIN, Release, json_bytes, require, sha256, unzip
+from release_assets import ROOT, ORIGIN, Release, SWIFT_ROOTS, json_bytes, require, select, sha256, unzip
 
 
 def read_file(path):
@@ -54,8 +54,7 @@ def verify_receipt(receipt, release, identity, source):
 
 def verify_signatures(release, central, repository, fingerprint):
     require(re.fullmatch("[A-F0-9]{40}", fingerprint), "Set FLUVETRO_SIGNING_FINGERPRINT independently")
-    paths = {f"io/github/sandroxy/{module}/{release.version}/{module}-{release.version}{suffix}"
-             for module in release.aars for suffix in (".aar", ".pom", ".module", "-sources.jar", "-javadoc.jar")}
+    paths = release.maven_paths
     require(central.keys() == repository.keys() | {p + ".asc" for p in paths}
             and all(central[k] == v for k, v in repository.items()), "Maven repository and Central bundle differ")
     with tempfile.TemporaryDirectory() as directory:
@@ -77,13 +76,13 @@ def accepted_files(candidate_path, receipt_path):
     release = Release(candidate["version"])
     policy = release.policy
     source = dict(repository=ORIGIN, commit=release.commit, dirty=False)
-    roles = release.archives | {"native-android-maven-central-bundle": release.central}
+    roles = release.frozen | {"native-android-maven-central-bundle": release.central}
     require(candidate["kind"] == "plugin-release-candidate" and candidate["plugin"] == "fluvetro"
             and candidate["schemaVersion"] == policy["candidateSchemaVersion"]
             and candidate["source"] == source and candidate["state"] == "candidate"
             and candidate["acceptanceEligible"] is True and candidate["acceptance"] == policy["acceptance"]
             and candidate["qualifications"] == dict.fromkeys(policy["qualifications"], True)
-            and set(policy["artifactRoles"]["required"]) == set(release.archives)
+            and set(policy["artifactRoles"]["required"]) == set(release.frozen)
             and policy["artifactRoles"]["conditional"] == {"androidMavenSigned": ["native-android-maven-central-bundle"]},
             "Expected an eligible signed Fluvetro candidate at the annotated tag")
 
@@ -101,8 +100,27 @@ def accepted_files(candidate_path, receipt_path):
     central = unzip(files.pop(release.central))
     verify_signatures(release, central, unzip(files[release.maven]),
                       os.environ.get("FLUVETRO_SIGNING_FINGERPRINT", "").upper())
-    public, _ = release.public_files(files)
-    return release, identifier, public, central
+    require(unzip(files[release.swift]) == select(release.source, *SWIFT_ROOTS),
+            "Frozen Swift archive differs from the tag")
+    release.verify_npm(files[release.packed_npm])
+    libraries = {name: central[f"io/github/sandroxy/{module}/{release.version}/{name}"]
+                 for module, name in release.aars.items()}
+    release.verify_uni(files[release.uts], libraries, legacy=False)
+    release.verify_uni(files[release.legacy], libraries, legacy=True)
+    return release, identifier, files, central
+
+
+def github_files(release, frozen, central, framework):
+    require(framework.name == release.xcframework, "Unexpected XCFramework filename")
+    proof = json.loads(read_file(framework.parent / "build.json"))
+    require(proof["builderSha256"] == sha256(read_file(ROOT / "scripts/build-xcframework.py")),
+            "Use the builder revision recorded for this XCFramework")
+    archives = {release.xcframework: read_file(framework), release.npm: frozen[release.packed_npm],
+                release.uts: frozen[release.uts], release.legacy: frozen[release.legacy]}
+    libraries = {name: central[f"io/github/sandroxy/{module}/{release.version}/{name}"]
+                 for module, name in release.aars.items()}
+    maven = {path: sha256(central[path]) for path in release.maven_paths}
+    return release.public_files(archives, libraries, maven, proof)
 
 
 def stage(directory, files):
@@ -123,14 +141,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", required=True, type=Path)
     parser.add_argument("--acceptance", required=True, type=Path)
+    parser.add_argument("--xcframework", type=Path, help="Exact native ZIP from build-xcframework.py (GitHub only)")
     parser.add_argument("--channel", required=True, choices=("github", "maven", "npm", "uniapp"))
     args = parser.parse_args()
-    release, identifier, public, central = accepted_files(args.candidate, args.acceptance)
+    if (args.channel == "github") != (args.xcframework is not None):
+        parser.error("Supply --xcframework for the github channel only")
+    release, identifier, files, central = accepted_files(args.candidate, args.acceptance)
     frozen = args.candidate.absolute().parent
     version = release.version
     print(f"Verified {identifier}. Local instructions only. Nothing published.")
     if args.channel == "github":
-        directory = ROOT / ".build/publication" / identifier
+        public = github_files(release, files, central, args.xcframework)
+        digest = sha256(public[release.manifest])
+        directory = ROOT / ".build/publication" / f"{identifier}-{digest[:12]}"
+        print(f"Public manifest SHA-256: {digest}")
         stage(directory, public)
         print(f"GitHub Release: Fluvetro {version}, existing annotated tag {version} at {release.commit}")
         print(f"Attach only the following files from {directory}")
@@ -144,15 +168,15 @@ def main():
     elif args.channel == "npm":
         print("Check the public release and mirrors. Stop if this npm version already exists.")
         print("Choose exactly one path. For a new package only, use interactive login and 2FA:")
-        print(shlex.join(["npm", "publish", str(frozen / release.npm), "--access", "public",
+        print(shlex.join(["npm", "publish", str(frozen / release.packed_npm), "--access", "public",
                           "--ignore-scripts", "--registry", "https://registry.npmjs.org/"]))
         print("For an update to an existing package, use Publish npm with the new version instead.")
-        print(f"Expected npm SHA-256: {sha256(public[release.npm])}")
+        print(f"Expected npm SHA-256: {sha256(files[release.packed_npm])}")
     else:
         print(f"HBuilderX: publish only uni_modules/Sandrox-Fluvetro from {frozen / release.uts}")
         print(f"Legacy offline archive: {frozen / release.legacy}")
         print(f"Verify UniApp Release Assets: version={version}")
-        print(f"uts_sha256={sha256(public[release.uts])}\nlegacy_sha256={sha256(public[release.legacy])}")
+        print(f"uts_sha256={sha256(files[release.uts])}\nlegacy_sha256={sha256(files[release.legacy])}")
 
 
 if __name__ == "__main__":

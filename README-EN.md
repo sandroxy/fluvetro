@@ -50,7 +50,7 @@ the platform, backdrop and system preferences.
 | Platform | Install 1.0.0 | Guide |
 | --- | --- | --- |
 | Android | [Maven Central](https://central.sonatype.com/artifact/io.github.sandroxy/fluvetro) · `io.github.sandroxy:fluvetro:1.0.0` | [Native Views](native/android/README-EN.md) |
-| iOS | Add `https://github.com/sandroxy/fluvetro.git` in Swift Package Manager and select version `1.0.0` | [UIKit](native/ios/README.md) |
+| iOS | Add `https://github.com/sandroxy/fluvetro.git` in Swift Package Manager and select version `1.0.0`, or use the static XCFramework when included in the release | [UIKit](native/ios/README.md) |
 | React Native | [npm](https://www.npmjs.com/package/@sandrox/fluvetro) · `npm install @sandrox/fluvetro@1.0.0` | [Fabric and Paper](doc/frameworks-EN.md#react-native) |
 | Classic uni-app UTS and uni-app x | Import `Sandrox-Fluvetro` from the [DCloud Marketplace](https://ext.dcloud.net.cn/plugin?name=Sandrox-Fluvetro) | [nvue and Vapor](doc/frameworks-EN.md#classic-uni-app-and-uni-app-x) |
 | Classic uni-app legacy | Download `fluvetro-uniapp-legacy-1.0.0.zip` from [GitHub Releases](https://github.com/sandroxy/fluvetro/releases) | [Native plugin](doc/frameworks-EN.md#classic-uni-app-and-uni-app-x) |

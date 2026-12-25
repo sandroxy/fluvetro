@@ -26,7 +26,8 @@ remote = script("verify-release")
 class ReleaseChecks(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.release, _, cls.initial, central = local.accepted_files(args.candidate, args.acceptance)
+        cls.release, _, cls.frozen, central = local.accepted_files(args.candidate, args.acceptance)
+        cls.initial = local.github_files(cls.release, cls.frozen, central, args.xcframework)
         cls.aars = {Path(name).name: data for name, data in central.items() if name.endswith(".aar")}
         cls.mirrors = cls.aars | sidecars(cls.aars)
 
@@ -64,8 +65,8 @@ class ReleaseChecks(unittest.TestCase):
 
     def test_handoff_is_isolated_and_never_replaces_files(self):
         local.stage(self.directory, self.initial)
-        archives = set(self.release.archives.values())
-        self.assertEqual(set(self.initial), archives | {name + ".sha256" for name in archives}
+        archives = set(self.release.archives)
+        self.assertEqual(set(self.initial), archives | {name + ".sha256" for name in self.release.checksummed}
                          | {self.release.manifest})
         unexpected = self.directory / "unreviewed"
         unexpected.write_bytes(b"preserve")
@@ -90,6 +91,24 @@ class ReleaseChecks(unittest.TestCase):
         for name, data in self.mirrors.items():
             self.assertEqual((self.directory / name).read_bytes(), data)
 
+    def test_local_preview_matches_final_release_and_never_overwrites(self):
+        staged = self.directory.parent / "staging"
+        local.stage(staged, self.initial)
+        with patch.object(remote, "download", side_effect=lambda url: self.aars[url.split("/")[-1]]):
+            remote.verify(self.release, "android", self.directory, prepared=staged)
+            self.assertEqual({f.name: f.read_bytes() for f in self.directory.iterdir()}, self.initial | self.mirrors)
+            with self.assertRaisesRegex(ValueError, "new local"):
+                remote.verify(self.release, "android", self.directory, prepared=staged)
+            (staged / self.release.swift).write_bytes(self.frozen[self.release.swift])
+            with self.assertRaisesRegex(ValueError, "Unexpected local attachment"):
+                remote.verify(self.release, "android", staged.parent / "extra", prepared=staged)
+
+    def test_no_surplus_archives_for_downstream_publication(self):
+        self.files.update(self.mirrors)
+        self.files[self.release.packed_npm] = self.frozen[self.release.packed_npm]
+        with self.assertRaisesRegex(ValueError, "Unexpected release assets"):
+            self.run_channel("npm")
+
     def test_reject_partial_mirror_or_unavailable_release(self):
         for key in ("isImmutable", "isDraft", "isPrerelease"):
             with self.subTest(key=key), self.assertRaises(ValueError):
@@ -105,6 +124,20 @@ class ReleaseChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Central"):
             self.run_channel("android")
         self.assertFalse(any(self.directory.glob("*.aar*")))
+
+    def test_only_public_names_and_original_payloads(self):
+        r = self.release
+        self.assertEqual(len(self.initial), 8)
+        self.assertEqual(len(self.initial | self.mirrors), 12)
+        self.assertTrue({r.central, r.maven, r.swift, r.packed_npm}.isdisjoint(self.initial))
+        self.assertEqual(self.frozen[r.packed_npm], self.initial[f"fluvetro-react-native-{r.version}.tgz"])
+        for name in (r.uts, r.legacy):
+            self.assertEqual(self.frozen[name], self.initial[name])
+
+    def test_reject_unbound_binary(self):
+        self.files[self.release.xcframework] += b"replacement"
+        with self.assertRaisesRegex(ValueError, "XCFramework"):
+            self.run_channel("android")
 
     def test_npm_update(self):
         self.files.update(self.mirrors)
@@ -129,7 +162,7 @@ class ReleaseChecks(unittest.TestCase):
     def test_npm_refuses_wrong_source_commit(self):
         self.files.update(self.mirrors)
         manifest = json.loads(self.files[self.release.manifest])
-        manifest["commit"] = "0" * 40
+        manifest["source"]["commit"] = "0" * 40
         self.files[self.release.manifest] = json_bytes(manifest)
         with self.assertRaisesRegex(ValueError, "metadata"):
             self.run_channel("npm")
@@ -163,5 +196,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", required=True, type=Path)
     parser.add_argument("--acceptance", required=True, type=Path)
+    parser.add_argument("--xcframework", required=True, type=Path)
     args = parser.parse_args()
     unittest.main(argv=[__file__], verbosity=2)

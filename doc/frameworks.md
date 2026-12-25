@@ -14,7 +14,8 @@ Android 工程的 `minSdk` 至少为 24。API 24 至 32 使用原生回退。
 iOS 最低为 15.1。两端的 Fabric 和 Paper 使用相同的 JS 接口。
 
 在应用目录执行 `npm install @sandrox/fluvetro@1.0.0`，并在 Android 依赖仓库启用
-`mavenCentral()`。如果希望从源码打包，可在 Fluvetro 仓库根目录执行以下命令。
+`mavenCentral()`。如使用发行附件 `fluvetro-react-native-<版本>.tgz`，核对同名 `.sha256` 后在应用中用包管理器安装该文件。
+如果希望从源码打包，可在 Fluvetro 仓库根目录执行以下命令。
 
 ```sh
 native/android/gradlew -p native/android prepareReactNative
@@ -25,7 +26,7 @@ npm pack ./native/android/build/react-native --ignore-scripts --pack-destination
 把 `native/android/build/repository` 加入宿主依赖仓库。启用自动链接，重新构建 Android 应用。
 npm 包包含 TypeScript、Codegen 声明和 Android 适配源码，Gradle 按包版本解析两个 AAR。
 iOS 包内有 podspec、桥接代码和同一份 Swift 原生源码。启用自动链接，在宿主的 `ios` 目录执行
-`pod install`，使用生成的 workspace 构建。不要再单独链接 Fluvetro Swift Package。
+`pod install`，使用生成的 workspace 构建。不要再单独链接 Fluvetro Swift Package 或 XCFramework。
 切换架构后重新安装 Pods 并重建应用。只更新 JS 包不能更换已安装的原生代码。
 
 [React Native 示例](../react-native/example/GlassExample.tsx)把背景子树放进

@@ -16,7 +16,9 @@ fallback.
 The iOS minimum is 15.1. Fabric and Paper expose the same JS API on both platforms.
 
 Run `npm install @sandrox/fluvetro@1.0.0` in your app and enable
-`mavenCentral()` in its Android dependency repositories. For a local build,
+`mavenCentral()` in its Android dependency repositories. To install the release tarball,
+verify `fluvetro-react-native-<version>.tgz` against its `.sha256` file and
+install it with the app's package manager. For a local build,
 run the following commands at the root of the Fluvetro repository.
 
 ```sh
@@ -31,8 +33,8 @@ Enable autolinking and rebuild the Android application. The npm package contains
 TypeScript, Codegen specs and Android adapter sources. Gradle resolves both
 AARs at the package version. On iOS the package includes a podspec, the
 bridge and the native Swift sources. Enable autolinking, run `pod install` in
-the app's `ios` directory and build the resulting workspace. Avoid linking the
-Fluvetro Swift package a second time. Reinstall Pods after switching
+the app's `ios` directory and build the resulting workspace. Avoid adding the
+Fluvetro Swift package or XCFramework separately. Reinstall Pods after switching
 architectures. A JS update alone cannot replace installed native code.
 
 The [React Native example](../react-native/example/GlassExample.tsx) puts the

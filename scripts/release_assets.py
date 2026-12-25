@@ -6,6 +6,7 @@ from pathlib import Path, PurePosixPath
 import plistlib
 import re
 import stat
+import struct
 import subprocess
 import tarfile
 import zipfile
@@ -92,8 +93,9 @@ class Release:
                 "Tag must directly name the release commit and version")
         # Read Git objects only. The publication tools on the default branch may
         # have changed since this version was accepted.
-        self.source = read_tar(git("archive", "--format=tar", self.commit, "--", *SWIFT_ROOTS,
-                                   "react-native", "uni", "release-policy.json", "native/android/gradle.properties"))
+        self.source = read_tar(git("archive", "--format=tar", self.commit))
+        self.input_digest = sha256("".join(f"{name}\t{sha256(data)}\n"
+                                           for name, data in sorted(self.source.items())).encode())
         self.policy = json.loads(self.source["release-policy.json"])
         require(self.policy["plugin"] == "fluvetro" and self.policy["sourceRepository"] == ORIGIN,
                 "Unexpected release policy")
@@ -102,18 +104,26 @@ class Release:
         self.maven = f"fluvetro-maven-{version}.zip"
         self.central = f"fluvetro-central-{version}.zip"
         self.swift = f"fluvetro-swift-{version}.zip"
-        self.npm = f"sandrox-fluvetro-{version}.tgz"
+        self.packed_npm = f"sandrox-fluvetro-{version}.tgz"
+        self.npm = f"fluvetro-react-native-{version}.tgz"
+        self.xcframework = f"fluvetro-{version}.xcframework.zip"
         self.uts = f"fluvetro-uniapp-{version}.zip"
         self.legacy = f"fluvetro-uniapp-legacy-{version}.zip"
         self.manifest = f"fluvetro-native-{version}.json"
-        self.archives = {
+        self.frozen = {
             "native-android-maven-repository": self.maven,
             "native-ios-swift-package": self.swift,
-            "react-native-package": self.npm,
+            "react-native-package": self.packed_npm,
             "uniapp-legacy-package": self.legacy,
             "uniapp-uts-package": self.uts,
         }
         self.aars = {module: f"{module}-{version}.aar" for module in MODULES}
+
+        self.archives = (self.npm, self.uts, self.legacy, self.xcframework)
+        self.checksummed = (self.npm, self.uts, self.legacy)
+        self.maven_paths = {f"io/github/sandroxy/{module}/{version}/{module}-{version}{suffix}"
+                            for module in MODULES
+                            for suffix in (".aar", ".pom", ".module", "-sources.jar", "-javadoc.jar")}
 
     def verify_npm(self, data):
         files = read_tar(data, npm=True)
@@ -167,22 +177,74 @@ class Release:
                 and framework["Modules/Fluvetro.swiftmodule/arm64-apple-ios.swiftinterface"],
                 f"Invalid {mode} iOS framework")
 
-    def public_files(self, archives):
-        """Derive the public index and AAR mirrors from the five unmodified archives."""
-        require(set(archives) == set(self.archives.values()), "Incorrect public archive inventory")
-        repo = unzip(archives[self.maven])
-        libraries = {}
+    def verify_xcframework(self, data):
+        files = unzip(data)
+        for name in NOTICES:
+            require(files[name] == self.source[name], f"Stale XCFramework notice: {name}")
+        entries = subtree(files, "Fluvetro.xcframework/")
+        expected = {"Info.plist"}
+        slices = plistlib.loads(entries["Info.plist"])["AvailableLibraries"]
+        variants = {"ios-arm64": ["arm64"], "ios-arm64_x86_64-simulator": ["arm64", "x86_64"]}
+        require(len(slices) == len(variants), "Missing or extra XCFramework slice")
+        for item in slices:
+            name = item["LibraryIdentifier"]
+            architectures = variants.pop(name)
+            simulator = name.endswith("-simulator")
+            require(item["SupportedPlatform"] == "ios" and item["LibraryPath"] == "Fluvetro.framework"
+                    and item.get("SupportedPlatformVariant") == ("simulator" if simulator else None)
+                    and sorted(item["SupportedArchitectures"]) == architectures, f"Unexpected slice: {name}")
+            prefix = name + "/Fluvetro.framework/"
+            info = plistlib.loads(entries[prefix + "Info.plist"])
+            require(info["CFBundleShortVersionString"] == self.version and info["MinimumOSVersion"] == "13.0"
+                    and info["CFBundleSupportedPlatforms"] == ["iPhoneSimulator" if simulator else "iPhoneOS"],
+                    f"Unexpected platform metadata: {name}")
+            expected.update(prefix + f for f in ("Info.plist", "Fluvetro", "Headers/Fluvetro-Swift.h",
+                                                 "Modules/module.modulemap"))
+            binary = entries[prefix + "Fluvetro"]
+            # lipo writes a universal header even for a single architecture.
+            require(struct.unpack_from(">II", binary) == (0xcafebabe, len(architectures)),
+                    f"Unexpected binary header: {name}")
+            cpus = {"arm64": 0x0100000c, "x86_64": 0x01000007}
+            remaining = {cpus[arch] for arch in architectures}
+            for index in range(len(architectures)):
+                cpu, _, offset, size, _ = struct.unpack_from(">5I", binary, 8 + index * 20)
+                require(cpu in remaining and 8 < size <= len(binary) - offset
+                        and binary[offset:offset + 8] == b"!<arch>\n",
+                        f"Missing static library in {name}")
+                remaining.remove(cpu)
+            for arch in architectures:
+                triple = arch + "-apple-ios" + ("-simulator" if simulator else "")
+                stem = prefix + "Modules/Fluvetro.swiftmodule/" + triple
+                expected.update((stem + ".swiftinterface", stem + ".swiftdoc"))
+                interface = entries[stem + ".swiftinterface"]
+                require(all(symbol in interface for symbol in (b"GlassControl", b"GlassSurface", b"GlassOptions",
+                                                               b"-enable-library-evolution"))
+                        and b"GlassBinding" not in interface and b"DCUni" not in interface,
+                        f"Unexpected Swift interface: {triple}")
+        require(set(entries) == expected and all(entries.values()) and len(files) == len(expected) + len(NOTICES),
+                "Unexpected XCFramework inventory")
+
+    def public_files(self, archives, libraries, maven, build):
+        """Keep candidate-only inputs private. Bind every download to this tag and public index."""
+        require(set(archives) == set(self.archives) and set(libraries) == set(self.aars.values()),
+                "Incorrect public archive inventory")
+        require(set(maven) == self.maven_paths and all(re.fullmatch("[0-9a-f]{64}", h) for h in maven.values()),
+                "Incomplete Maven inventory")
         for module, name in self.aars.items():
             path = f"io/github/sandroxy/{module}/{self.version}/{name}"
-            libraries[name] = repo[path]
-            require(sha256(repo[path]) == repo[path + ".sha256"].decode().strip(),
-                    f"Invalid Maven checksum for {name}")
-        require(unzip(archives[self.swift]) == select(self.source, *SWIFT_ROOTS),
-                "Swift archive differs from the tagged sources")
+            require(sha256(libraries[name]) == maven[path], f"Unexpected Maven bytes for {name}")
+        require(set(build) == {"commit", "version", "sha256", "builderSha256", "xcode", "sdk"}
+                and build["commit"] == self.commit and build["version"] == self.version
+                and build["sha256"] == sha256(archives[self.xcframework])
+                and re.fullmatch("[0-9a-f]{64}", build["builderSha256"]) and build["xcode"] and build["sdk"],
+                "XCFramework build does not match the release")
+        self.verify_xcframework(archives[self.xcframework])
         self.verify_npm(archives[self.npm])
         self.verify_uni(archives[self.uts], libraries, legacy=False)
         self.verify_uni(archives[self.legacy], libraries, legacy=True)
         hashes = {name: sha256(data) for name, data in sorted((archives | libraries).items())}
-        manifest = json_bytes({"schemaVersion": 1, "version": self.version, "repository": ORIGIN,
-                               "commit": self.commit, "sha256": hashes})
-        return archives | sidecars(archives) | {self.manifest: manifest}, libraries
+        source = dict(repository=ORIGIN, commit=self.commit, dirty=False, inputSha256=self.input_digest)
+        manifest = json_bytes(dict(schemaVersion=2, kind="fluvetro-native-release", version=self.version,
+                                   source=source, sha256=hashes, mavenPayloads=dict(sorted(maven.items())),
+                                   iosBuild=build))
+        return archives | sidecars({name: archives[name] for name in self.checksummed}) | {self.manifest: manifest}

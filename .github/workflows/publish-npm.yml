@@ -49,5 +49,5 @@ jobs:
 
       - name: Publish the checked tarball with Trusted Publishing
         run: |
-          npm publish "$RUNNER_TEMP/fluvetro/sandrox-fluvetro-$VERSION.tgz" \
+          npm publish "$RUNNER_TEMP/fluvetro/fluvetro-react-native-$VERSION.tgz" \
             --access public --ignore-scripts --provenance --registry https://registry.npmjs.org/

@@ -5,13 +5,19 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 from release_assets import NPM_NAME, REPOSITORY, Release, require, sha256, sidecars
 
 
 def download(url):
-    return subprocess.check_output(["curl", "--fail", "--silent", "--show-error", "--location",
-                                    "--proto", "=https", "--max-time", "90", "--retry", "3", url])
+    # Give curl a seekable destination so a retried transfer cannot append to partial bytes.
+    with tempfile.TemporaryDirectory() as temporary:
+        target = Path(temporary) / "download"
+        subprocess.run(["curl", "-q", "--fail", "--silent", "--show-error", "--location", "--http1.1",
+                        "--proto", "=https", "--max-time", "90", "--retry", "3", "--retry-all-errors",
+                        "--output", target, url], check=True)
+        return target.read_bytes()
 
 
 def github_files(release, channel, directory):
@@ -22,16 +28,18 @@ def github_files(release, channel, directory):
     require(info["tagName"] == release.version and info["isDraft"] is False
             and info["isPrerelease"] is False, "Expected a published stable GitHub Release")
     existing = {asset["name"] for asset in info["assets"]}
-    archives = set(release.archives.values())
+    archives = set(release.archives)
     mirrors = set(release.aars.values())
     mirrors.update({name + ".sha256" for name in mirrors})
-    wanted = archives | {name + ".sha256" for name in archives} | {release.manifest}
+    wanted = archives | {name + ".sha256" for name in release.checksummed} | {release.manifest}
     if channel == "android":
         require(info["isImmutable"] is False, "Cannot add AARs to an immutable release")
         require(existing.isdisjoint(mirrors), f"Inspect existing mirrors: {sorted(existing & mirrors)}")
     else:
         wanted.update(mirrors)
     require(wanted <= existing, f"Missing release assets: {sorted(wanted - existing)}")
+    if channel != "android":
+        require(existing == wanted, f"Unexpected release assets: {sorted(existing - wanted)}")
     patterns = [arg for name in sorted(wanted) for arg in ("--pattern", name)]
     directory.mkdir()
     subprocess.run(["gh", "release", "download", release.version, *repo,
@@ -52,24 +60,38 @@ def check_npm_version(version):
             f"Refusing to replace npm latest ({latest}) with {version}")
 
 
-def verify(release, channel, directory, uts_hash=None, legacy_hash=None):
+def verify(release, channel, directory, uts_hash=None, legacy_hash=None, prepared=None):
     if channel == "uniapp":
         require(all(re.fullmatch("[0-9a-f]{64}", value or "") for value in (uts_hash, legacy_hash)),
                 "Supply the accepted UTS and legacy SHA-256 values")
-    files = github_files(release, channel, directory)
+    if prepared is None:
+        files = github_files(release, channel, directory)
+    else:
+        require(channel == "android" and not directory.exists() and not prepared.is_symlink(),
+                "Review requires a staged directory and a new local mirror directory")
+        files = {}
+        for file in prepared.iterdir():
+            require(file.is_file() and not file.is_symlink(), f"Unexpected input {file.name}")
+            files[file.name] = file.read_bytes()
     if channel == "uniapp":
         require(sha256(files[release.uts]) == uts_hash and sha256(files[release.legacy]) == legacy_hash,
                 "Uni archives differ from the accepted digests")
-    archives = {name: files[name] for name in release.archives.values()}
-    initial, expected_aars = release.public_files(archives)
-    for name, content in initial.items():
-        require(files[name] == content, f"Invalid release metadata or checksum for {name}")
-
+    manifest = json.loads(files[release.manifest])
+    archives = {name: files[name] for name in release.archives}
     central = {}
     for module, name in release.aars.items():
         url = f"https://repo.maven.apache.org/maven2/io/github/sandroxy/{module}/{release.version}/{name}"
         central[name] = download(url)
-        require(central[name] == expected_aars[name], f"Central and released Maven archive differ for {name}")
+        require(sha256(central[name]) == manifest["sha256"][name], f"Central AAR differs for {name}")
+    initial = release.public_files(archives, central, manifest["mavenPayloads"], manifest["iosBuild"])
+    for name, content in initial.items():
+        require(files[name] == content, f"Invalid release metadata or checksum for {name}")
+    if prepared is not None:
+        require(set(files) == set(initial), "Unexpected local attachment")
+        directory.mkdir()
+        for name, content in initial.items():
+            with (directory / name).open("xb") as output:
+                output.write(content)
     mirrors = central | sidecars(central)
     if channel == "android":
         # Only Central downloads may become mirrors. Never overwrite even a partial upload.
@@ -88,11 +110,12 @@ def main():
     parser.add_argument("--channel", choices=("android", "npm", "uniapp"), required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--directory", type=Path, required=True)
+    parser.add_argument("--prepared", type=Path, help="Rehearse Central mirrors against local GitHub inputs")
     parser.add_argument("--uts-sha256")
     parser.add_argument("--legacy-sha256")
     args = parser.parse_args()
     release = Release(args.version)
-    verify(release, args.channel, args.directory, args.uts_sha256, args.legacy_sha256)
+    verify(release, args.channel, args.directory, args.uts_sha256, args.legacy_sha256, args.prepared)
     print(f"Verified {args.channel} assets for Fluvetro {release.version} at {release.commit}")
 
 
