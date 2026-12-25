@@ -1,0 +1,48 @@
+name: Mirror Android AAR
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable Fluvetro version on GitHub and Maven Central
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror-android-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.repository == 'sandroxy/fluvetro' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check out publication tools and annotated tags
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the release, check for collisions and fetch both Central AARs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B scripts/verify-release.py --channel android --version "$VERSION" \
+            --directory "$RUNNER_TEMP/fluvetro"
+
+      - name: Append verified AARs and checksums without replacing any assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          assets=()
+          for module in fluvetro fluvetro-controls; do
+            aar="$RUNNER_TEMP/fluvetro/$module-$VERSION.aar"
+            assets+=("$aar" "$aar.sha256")
+          done
+          gh release upload "$VERSION" --repo "$GITHUB_REPOSITORY" "${assets[@]}"

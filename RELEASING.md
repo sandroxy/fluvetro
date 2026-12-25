@@ -65,22 +65,114 @@ both RN architectures and both OSes in each Uni mode. Retain the verifier receip
 bound to the exact candidate, source commit and artifact set. A local source
 gallery, an unsigned rehearsal or a successful compile alone cannot establish acceptance.
 
+## Prepare the accepted release locally
+
+Check the signer, receipt and public destinations. Use an annotated tag named
+exactly `<major>.<minor>.<patch>` at the accepted commit. If the tag already
+exists, verify its target and reuse it. Pushing the tag makes this version
+available through Swift Package Manager. Never move a published tag.
+
+Set `CANDIDATE` and `ACCEPTANCE` to the absolute paths of the frozen manifest
+and its accepted receipt. Keep the trusted key and fingerprint from acceptance.
+Run the tools from the updated default branch with the tag available locally.
+They read the tagged Git objects even if the branch has advanced.
+
+```sh
+export FLUVETRO_SIGNING_FINGERPRINT="$GPG_FINGERPRINT"
+python3 -B scripts/publish-accepted.py \
+  --candidate "$CANDIDATE" --acceptance "$ACCEPTANCE" --channel github
+```
+
+The command checks the candidate identity, all six archives, automated run
+evidence, device results, Maven signatures and tagged inputs. Only `github`
+writes files, under `.build/publication/<candidate-id>/`. The other channel
+values are `maven`, `npm` and `uniapp`. Each prints instructions for that
+channel. Nothing is uploaded. After changing the tools, exercise the release
+checks offline with the same inputs and simulated service responses.
+
+```sh
+python3 -B scripts/test-release.py --candidate "$CANDIDATE" --acceptance "$ACCEPTANCE"
+```
+
 ## Publish only after acceptance and explicit authorization
 
-1. Check the receipt and signer, prepare release notes, and point the annotated
-   version tag at the accepted commit. Swift Package Manager uses this repository
-   and the plain semantic version tag.
-2. Submit the signed Central bundle and confirm that both Maven modules resolve
-   in a clean consumer. See the [Central requirements](https://central.sonatype.org/publish/requirements/).
-3. Publish the accepted `sandrox-fluvetro-<version>.tgz` to npm with public
-   access. Keep the source directory private. The prepared tarball includes the
-   UIKit core and license files.
-4. Submit the contents of `fluvetro-uniapp-<version>.zip` as the single
-   `Sandrox-Fluvetro` module for classic nvue and uni-app x on
-   [DCloud](https://uniapp.dcloud.net.cn/plugin/publish.html). Check both
-   platform declarations, listing, examples and imported files in each host.
-   Distribute the legacy native plugin as a separate download.
-5. Publish the reviewed archives and hashes with the GitHub release. Reinstall
-   from public channels before recording a stable version in the verifier.
-   Do not repack accepted files or substitute locally built dependencies when
-   testing the published version.
+Confirm each destination separately. All three [workflows](https://github.com/sandroxy/fluvetro/actions)
+are manual. Choose the default branch in **Run workflow** and supply the plain
+version. No workflow rebuilds the library. When resuming, inspect each public
+destination first. Skip completed steps and stop on conflicting bytes.
+
+### 1. GitHub Release
+
+In [Releases](https://github.com/sandroxy/fluvetro/releases), choose the existing
+tag and title the release `Fluvetro <version>`. Summarize the changes and link
+the tagged changelog and integration guides. Check that the release can accept
+additional assets after publication for the Android mirror step. If releases
+are immutable, resolve the upload order before publishing.
+
+Attach only the files printed by `--channel github`. These are the local Maven
+repository ZIP, Swift package ZIP, npm tarball, shared Uni ZIP, legacy Uni ZIP,
+their individual `.sha256` files and `fluvetro-native-<version>.json`. The index
+binds the commit to the five archive hashes and both AAR hashes. The Maven
+repository and Swift archives also supply the stable consumers. Keep the
+Central upload ZIP, candidate manifest, receipt and local evidence private.
+Publish a stable release and compare its downloads with the staged files.
+
+### 2. Maven Central
+
+Run the local command with `--channel maven` and check Usage Center as described
+above. Submit the displayed signed Central ZIP in user-managed mode as
+`fluvetro-<version>`. After validation and authorization, publish both modules.
+Verify public bytes and signatures against the accepted bundle. In a clean
+consumer resolve `io.github.sandroxy:fluvetro` alone and
+`io.github.sandroxy:fluvetro-controls` with its transitive core at that version.
+
+### 3. Android mirrors
+
+Run **Mirror Android AAR**. It checks the stable release, tagged inputs,
+checksums and both Central downloads, then appends two AARs and their
+`.sha256` files. Any existing mirror filename stops the run. After an
+interruption, verify the files already present and recover only missing
+attachments from verified Central bytes. Never replace published assets.
+
+### 4. React Native on npm
+
+Run the local command with `--channel npm`. Check that the GitHub tarball and
+the AAR mirrors match the accepted files and that the npm version is unused.
+
+- **First publication** — Log in interactively with permission to publish under
+  `@sandrox`. Run the printed `npm publish` command and complete two-factor
+  authentication. It uses the accepted `sandrox-fluvetro-<version>.tgz` with
+  public access and lifecycle scripts disabled. The source directory stays
+  private. The tarball includes the UIKit core and licenses.
+- **Updates** — When the first automated update is ready, configure
+  [Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) on
+  `@sandrox/fluvetro` for owner `sandroxy`, repository `fluvetro`, workflow
+  `publish-npm.yml` and no environment. Allow direct `npm publish`. A new
+  connection needs its first successful publish within two days or it expires.
+  Run **Publish npm** for the new version. It requires an existing public
+  package, checks the version against the registry, validates the release
+  tarball against the tag and uses OIDC without a stored npm token.
+
+Download the published tarball and compare its SHA-256 with the local command's
+output. Never publish a placeholder, repack the adapter or publish a version twice.
+
+### 5. Uni marketplace and public verification
+
+Run the local command with `--channel uniapp`. From the verifier repository,
+stage the accepted module with
+`verification/fluvetro/stage.sh --candidate "$CANDIDATE" uniapp-uts`. Open
+the printed consumer in HBuilderX. Compare `uni_modules/Sandrox-Fluvetro`
+with the accepted shared ZIP, then right-click the module and choose
+[发布到插件市场](https://uniapp.dcloud.net.cn/plugin/publish.html). Use the
+packaged metadata, readme and changelog. Classic nvue and uni-app x Vapor
+share this ID. The legacy native plugin remains a separate offline download.
+
+Run **Verify UniApp Release Assets** with `version`, `uts_sha256` and
+`legacy_sha256` from the local command. It checks the GitHub ZIPs and embedded
+native files. Separately import the marketplace module into both consumer modes
+and compare the code, libraries, platform declarations and configuration.
+Review any marketplace metadata normalization and test the examples.
+
+Reinstall from the public channels without local substitutions. Record the
+stable version in the verifier only after public acceptance, using the five
+published archives, their download URLs, sizes and accepted digests.
