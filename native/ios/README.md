@@ -1,5 +1,9 @@
 # UIKit integration
 
+For a card with your own content, use `GlassSurface`. For a button or a draggable row of choices, use `GlassControl`. Both use UIKit materials. On iOS 26 and later the default is Liquid Glass. Earlier versions use a system material and keep the native content available.
+
+## Swift Package Manager
+
 Use Xcode 26 or later and target iOS 13 or later. Add the package by URL in
 Swift Package Manager or declare it in your package manifest.
 
@@ -26,11 +30,11 @@ Choose one integration per target. The Swift package, static XCFramework,
 React Native adapter and Uni plugins each supply the native implementation.
 Linking two copies can cause duplicate symbols or conflicting types.
 
-## Content and interactions
+## Put custom content on a card
 
 Insert a `GlassSurface` above the views that should be visible through it.
 UIKit supplies the backdrop. No source registration or screenshot is needed.
-Use real constraints or frames for the surface and put your own views in
+Set a frame or add Auto Layout constraints, then put your views in
 `contentView`. Images retain their colors. The surface draws feedback without
 transforming hit targets. A button inside the surface owns its own actions.
 Use `setPressed(_:animated:)` from the control's highlight changes when the
@@ -38,6 +42,8 @@ whole material should respond. To make the light follow a touch, call
 `setPressLocation(_:)` with its horizontal coordinate in surface points.
 Without a location the light starts in the center. An action created with
 `GlassControl` handles both the light and the press automatically.
+
+In a view controller, add the card after adding your background views.
 
 ```swift
 let card = GlassSurface(frame: CGRect(x: 20, y: 80, width: 260, height: 96))
@@ -49,34 +55,89 @@ card.contentView.addSubview(title)
 view.addSubview(card)
 ```
 
-For a native action or an equal-width selector, use `GlassControl`.
-A tap commits a different enabled item once. Drag the current lens to preview,
-release to commit, or cancel to restore. The app owns the selected value across
-configuration changes. The `change` callback runs after the local commit.
-Use `allowVerticalScroll: true` inside vertical scroll views. The control
-observes the effective layout direction and scales text with Dynamic Type.
+## Add a selector
+
+This view controller starts on the second item. Tap an enabled item or drag from the selected one. The preview does not change the page. When the selection changes, `onEvent` receives the new index after the control updates. Keep that value when you apply a new theme or restore the screen.
 
 ```swift
-let control = GlassControl(frame: CGRect(x: 20, y: 200, width: 300, height: 60))
-control.accessibilityIdentifier = "favorites"
-control.onEvent = { kind, index, status, message, height in
-    if kind == "change" { print("Selected", index) }
-    if kind == "layout" { print("Minimum height in points", height) }
+import UIKit
+import Fluvetro
+
+final class FavoritesController: UIViewController {
+    private let bar = GlassControl(frame: .zero)
+    private var selected = 1
+    private var height: NSLayoutConstraint!
+    private var appliedStyle: UIUserInterfaceStyle?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        view.addSubview(bar)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        let safe = view.safeAreaLayoutGuide
+        height = bar.heightAnchor.constraint(equalToConstant: 60)
+        NSLayoutConstraint.activate([
+            bar.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 24),
+            bar.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -24),
+            bar.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -24),
+            height
+        ])
+        bar.onEvent = { [weak self] kind, index, status, message, points in
+            guard let self else { return }
+            switch kind {
+            case "change":
+                self.selected = index
+                self.title = index == 0 ? "Recent" : "Saved"
+            case "layout":
+                self.height.constant = max(60, CGFloat(points))
+            case "error":
+                print(status, message)
+            default:
+                break
+            }
+        }
+        title = selected == 0 ? "Recent" : "Saved"
+    }
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        let style = traitCollection.userInterfaceStyle
+        guard style != appliedStyle else { return }
+        let items = [GlassLabel("Recent"), GlassLabel("Saved")]
+        var options = GlassOptions(
+            .selection(items, selected: selected),
+            dark: style == .dark,
+            color: .label, selectedColor: .systemBlue,
+            fallbackColor: .secondarySystemBackground
+        )
+        options.dragReleasePolicy = .inside
+        do {
+            try bar.apply(options)
+            appliedStyle = style
+        } catch {
+            print("Invalid glass options", error)
+        }
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        bar.setPresented(true)
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        bar.setPresented(false)
+    }
 }
-let labels = [GlassLabel("Recent"), GlassLabel("Saved")]
-var options = GlassOptions(.selection(labels, selected: 0), dark: traitCollection.userInterfaceStyle == .dark,
-                           color: .label, selectedColor: .systemBlue, fallbackColor: .secondarySystemBackground)
-try control.apply(options)
-view.addSubview(control)
 ```
 
-Use `.label(GlassLabel("Save"), clickable: true)` for an action. Invalid native
-options throw and keep the last configuration. Keep the host's effective dark
-appearance, colors, selection and geometry up to date. Observe `layout` and
-allow at least `requiredHeight` points. Long options reflow into a vertical
-list without the moving lens. Use weak captures for callbacks owned by the
-view controller. Set `setPresented(false)` while a retained page is hidden.
-Use `clear()` to withdraw a configuration and `close()` to end ownership.
+`apply(_:)` validates the options before changing the control. Invalid values throw and leave the previous configuration intact. The example reapplies the selection when the color scheme changes and uses a weak capture because the controller owns the bar. Call `clear()` to remove the current configuration, or `close()` when retiring a control permanently. A closed control cannot be reused.
+
+Each selector takes 2–32 labels and a zero-based index. Use `GlassLabel("Saved", icon: UIImage(systemName: "star"), enabled: true)` for a title with an icon. Long labels or large Dynamic Type sizes can trigger a vertical list without a moving lens. Allow at least `requiredHeight` points. Inside a vertical scroll view use `.selection(items, selected: selected, allowVerticalScroll: true)`. Layout follows the effective reading direction.
+
+## Use a single button
+
+For a button, replace the selection with `.label(GlassLabel("Save"), clickable: true)`, omit the release policy and handle `kind == "press"`. Its index is -1. Set `clickable` to `false` for a caption. For custom controls in a card, handle actions on the child views.
 
 ## Selection preview
 
@@ -94,8 +155,8 @@ Set `options.dragReleasePolicy` before applying selection options.
 | `.hitItem` | Commit the button whose frame contains the final point. Cancel in the inset or outside. |
 
 Starting near an item's edge can put the finger over a different item before
-the lens changes target. Only the final point matters, so a drag can leave
-and return. A disabled target, cancellation or a policy change during a drag
+the lens changes target. The policy takes effect on release, so users can drag
+outside and back in before letting go. A disabled target, cancellation or a policy change during a drag
 restores the selection without a `change` event. Taps and accessibility
 actions are unaffected.
 
@@ -118,8 +179,10 @@ Leave room for the expanded lens and shadow, and avoid clipping the parent.
 A stationary lens stops its display link. Hiding the page with
 `setPresented(false)` cancels the preview and releases its textures.
 
-The padded drawable is limited to 2,097,152 pixels and each mask dimension
-to 8,192 pixels. Use RGB-compatible foreground colors. If the preview
+## Troubleshoot a missing preview
+
+Check that the bar has a nonzero size and is attached to a window. Use RGB-compatible foreground colors.
+The preview can draw up to 2,097,152 pixels including padding, with a limit of 8,192 pixels on each mask axis. If the preview
 cannot allocate or render its foreground, the control restores its buttons
 and reports an `error` with status `FAILED` and a diagnostic message.
 Selection remains available. A size change or a new configuration allows
@@ -128,8 +191,7 @@ another attempt.
 ## Material and fallback
 
 On iOS 26 and later the body uses UIKit's clear glass with a separate tint
-over the backdrop. The default overlay uses 40% off-white or near-black,
-matching the Android input. Supply `bodyTint` on the surface or options for
+over the backdrop. The default overlay is off-white in light mode and near-black in dark mode, both at 40% opacity. Supply `bodyTint` on the surface or options for
 a different color and alpha. For example, if bright content behind a dark
 bar competes with its labels, try
 `options.bodyTint = UIColor(white: 18.0 / 255, alpha: 0.73)`.
@@ -147,5 +209,6 @@ effect. UIKit does not report individual GPU frame completion. Older systems
 use system material and report `UNSUPPORTED`. Reduce Transparency takes
 precedence and uses the supplied fallback color (`POLICY_RESTRICTED`).
 Supply an opaque fallback. Reduce Motion suppresses press and travel animation.
-A disabled control uses fallback drawing and stops input. A detached or cleared
-control reports `NOT_READY`. A passive surface leaves child input to its owner.
+A disabled control reports `DISABLED`, uses fallback drawing and stops input.
+A detached or cleared control reports `NOT_READY`. A passive surface leaves input to its children.
+Watch `GlassSurface.onStatusChange` or the `status` events from `GlassControl` to track these transitions.

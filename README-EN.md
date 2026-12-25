@@ -2,69 +2,39 @@
 
 [简体中文](README.md)
 
-Fluvetro provides native glass surfaces, press feedback and selection preview
-on Android and iOS. Android uses its own renderer. iOS uses UIKit materials.
-Applications own content, effective appearance, actions and navigation.
+Fluvetro brings liquid glass to Android and iOS apps. Let a list scroll under a floating glass button, or give a tab bar a lens that moves under the user's finger.
 
-## Capabilities and boundaries
+Press the selected tab and drag. As the lens slides between tabs, the parts of each icon and title beneath it take on the selected color, grow slightly and bend near the rim. Users can explore the choices without switching screens until they release.
 
-- Ordinary surfaces need no selected item and can use a capsule, circle or
-  uniformly rounded rectangle. Selection binding uses horizontal equal-width
-  native children.
-- Horizontal selectors commit the lens preview target on release by default.
-  Hosts can require release inside the control or select the item under the finger.
-- On Android, one optical engine, default composition and spring parameters apply across
-  surfaces, without recipes selected by component category.
-- On Android, backgrounds are explicit. Surfaces subscribe independently and share the
-  designated session's resource budget and failure domain.
-- Native Views retain layout, click, focus, disabled state and accessibility.
-  Visual scaling does not enlarge hit bounds.
-- When enhancement is unavailable, the caller retains its native drawing.
-  States distinguish disabled, unsupported, budget exhaustion, temporary policy
-  restriction and failure.
+## Choose a control
 
-The Android libraries and Uni adapters require Android API 23 or later. The
-React Native adapter requires API 24 or later. Host frameworks may require a
-higher minimum. Enhancement requires API 33+, hardware acceleration and a
-valid background source. `ViewBackdrop` supports ordinary Views
-and opt-in hardware TextureViews in one window. Its exclusions, geometry and resource
-boundaries are defined in the [material contract](doc/materials.md). A producer
-can explicitly publish settled SurfaceView frames for asynchronous local sampling.
+- **Cards and overlays.** Place text, images or existing controls over a rounded rectangle, capsule or circle. The content keeps its own touch and accessibility behavior.
+- **Buttons.** The glass expands on press, a highlight follows the touch and the button springs back on release. Its hit area stays the same size.
+- **Tab bars and segmented controls.** Tap an option or drag from the selected one. By default, releasing selects the previewed option, even outside the bar. You can also cancel on release outside the bar or select the item under the finger.
 
-Use native Android Views or UIKit. Both platforms support React Native, classic uni-app
-components (legacy and UTS for `app-nvue`), and uni-app x `native-view`.
-Classic UTS and uni-app x share the `Sandrox-Fluvetro` module.
-The current source cannot refract a regular `app-vue` page's WebView content.
-There is no Flutter adapter.
+Your app supplies the content and theme and handles navigation. Use the default light and dark tints, or choose your own tint and opacity, text and icon colors, corner radius and font size. Lighting and refraction vary with the platform, backdrop and system settings.
 
-Native iOS support starts at iOS 13. iOS 26 and later use system glass. Earlier
-versions use system material. Reduce Transparency selects the fallback color.
-When you drag a horizontal selector over system glass, Fluvetro uses Metal
-to refract the inset panel, icons and text together. The clear rim reveals
-the background and disperses colors. Reduce Motion disables this preview.
-Both platforms share default tint values. Refraction and lighting respond to
-the platform, backdrop and system preferences.
+## Installation
 
-## Integration
+| Platform | Get started |
+| --- | --- |
+| [Android Views](native/android/README-EN.md) | Add `io.github.sandroxy:fluvetro` from [Maven Central](https://central.sonatype.com/artifact/io.github.sandroxy/fluvetro). Use `GlassLayout` for a new container, `GlassSurface` for an existing view or `GlassSelection` for equal-width choices. |
+| [UIKit](native/ios/README.md) | Add `https://github.com/sandroxy/fluvetro.git` in Swift Package Manager or download the static XCFramework from [GitHub Releases](https://github.com/sandroxy/fluvetro/releases). |
+| [React Native](doc/frameworks-EN.md#react-native) | Run `npm install @sandrox/fluvetro`. Fabric and Paper share the same [JS API](react-native/README.md). |
+| [Classic uni-app UTS and uni-app x](doc/frameworks-EN.md#classic-uni-app-and-uni-app-x) | Download the Uni ZIP from [GitHub Releases](https://github.com/sandroxy/fluvetro/releases). Classic Vue 3 nvue and uni-app x Vapor share the `Sandrox-Fluvetro` module. |
+| [Classic uni-app native plugin](doc/frameworks-EN.md#classic-uni-app-and-uni-app-x) | For nvue, you can instead install the separate legacy ZIP in `nativeplugins`. Choose one Uni integration per app. |
 
-| Platform | Install 1.0.0 | Guide |
-| --- | --- | --- |
-| Android | [Maven Central](https://central.sonatype.com/artifact/io.github.sandroxy/fluvetro) · `io.github.sandroxy:fluvetro:1.0.0` | [Native Views](native/android/README-EN.md) |
-| iOS | Add `https://github.com/sandroxy/fluvetro.git` in Swift Package Manager and select version `1.0.0`, or use the static XCFramework when included in the release | [UIKit](native/ios/README.md) |
-| React Native | [npm](https://www.npmjs.com/package/@sandrox/fluvetro) · `npm install @sandrox/fluvetro@1.0.0` | [Fabric and Paper](doc/frameworks-EN.md#react-native) |
-| Classic uni-app UTS and uni-app x | Import `Sandrox-Fluvetro` from the [DCloud Marketplace](https://ext.dcloud.net.cn/plugin?name=Sandrox-Fluvetro) | [nvue and Vapor](doc/frameworks-EN.md#classic-uni-app-and-uni-app-x) |
-| Classic uni-app legacy | Download `fluvetro-uniapp-legacy-1.0.0.zip` from [GitHub Releases](https://github.com/sandroxy/fluvetro/releases) | [Native plugin](doc/frameworks-EN.md#classic-uni-app-and-uni-app-x) |
+The [framework guide](doc/frameworks-EN.md) covers system requirements, installation, options and events. The plugin cannot refract live WebView content on classic App Vue pages. There is no Flutter adapter.
 
-On Android use `GlassLayout` for an ordinary surface, `GlassSurface` for an existing
-control, or `GlassSelection` for a choice container. Related surfaces can reuse one
-`GlassSession`. Retain it while pages are temporarily hidden and close it when
-the owner is destroyed. Check appearance, interaction and performance in the target app.
+## What to expect on each device
 
-- [Material contract](doc/materials.md): defaults, background capabilities,
-  interaction semantics, resources and failure ownership.
-- [Development and checks](DEVELOPMENT.md): build entry points and verification scope.
-- See the [changelog](CHANGELOG.md) for version history and [release guide](RELEASING.md) for package preparation.
-- [Third-party sources and licenses](THIRD_PARTY_NOTICES.md).
+**Android.** The native library and Uni adapters require API 23 or later. The React Native adapter requires API 24 or later. Live refraction needs Android 13 (API 33) or later, hardware acceleration and a usable backdrop. You specify which view to sample. Several controls can share a backdrop. Sampling textures such as a live map requires explicit permission from your app. If the effect is unavailable, controls keep their native content and enabled actions.
 
-Original code uses [Apache-2.0](LICENSE). Source attribution and modification
-notices for the maintained port are distributed with the AAR.
+**iOS.** The native library supports iOS 13 and later. On iOS 26 and later, UIKit supplies Liquid Glass and Metal refracts the panel, icons and text during a drag. Earlier systems use a system material. Reduce Motion turns off the animated refraction preview. Reduce Transparency replaces the effect with your fallback color. Frameworks and apps may require a newer OS.
+
+## Further reading
+
+- [Android materials and resources](doc/materials.md) explains live backdrops, optical defaults, resource limits and fallback behavior.
+- [Changelog](CHANGELOG.md) · [Development and testing](DEVELOPMENT.md) · [Release guide](RELEASING.md)
+
+Fluvetro's original code is licensed under [Apache-2.0](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for the origins of the Android optical programs, the native port and subsequent changes.

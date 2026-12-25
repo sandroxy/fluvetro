@@ -10,12 +10,14 @@ import android.view.animation.PathInterpolator;
 import java.util.Objects;
 
 /**
- * Optional horizontal, equal-slot selection binding over native child controls.
- * The owner supplies content and calls syncSelection from its native click or
- * checked-change handler. Dragging previews only; a valid release invokes one child's
- * performClick. Vertical scrolling may be given priority without changing optics.
+ * Adds a draggable lens to equal-width native controls in a horizontal group.
+ * Call {@link #syncSelection(int)} once with the initial selection and again
+ * when the host accepts or restores a choice. A drag previews a choice without
+ * changing the selected index. On a valid release the target child's
+ * {@link View#performClick()} runs once, just as it does for a tap.
  */
 public final class GlassSelection extends GlassMaterial {
+    /** Evaluated on release. The preview can differ from the item under the finger. */
     public enum DragReleasePolicy {
         /** Commit the logical preview target, even outside the group. */
         PREVIEW,
@@ -40,6 +42,13 @@ public final class GlassSelection extends GlassMaterial {
     private int pointer = -1;
     private float lastX, downX, downY;
 
+    /**
+     * Binds a group with a 4 dp inset on every edge. Supply one drawing callback for
+     * the labels and let each child handle clicks. Set {@code allowVerticalScroll}
+     * to give a vertically scrolling parent the first opportunity to handle vertical drags.
+     *
+     * @param count number of children in the group, at least two
+     */
     public GlassSelection(ViewGroup group, GlassSession session, BackdropSource source, GlassAppearance appearance,
                           int count, boolean allowVerticalScroll, Content content) {
         super(requireContent(group, content), session, source, appearance, new SelectionMotion(count));
@@ -49,7 +58,9 @@ public final class GlassSelection extends GlassMaterial {
 
     private static ViewGroup requireContent(ViewGroup group, Content content) { Objects.requireNonNull(content, "content"); return group; }
 
+    /** Returns the last index accepted by the host, initially zero. */
     public int selectedIndex() { return selection.selected(); }
+    /** Returns the logical target of the moving lens, independent of its animated position. */
     public int previewTargetIndex() { return selection.destination(); }
     public boolean isPreviewing() { return selection.held(); }
 
@@ -61,7 +72,7 @@ public final class GlassSelection extends GlassMaterial {
         if (selection.held()) cancelGesture();
     }
 
-    /** Synchronizes committed native state; this does not invoke a click or an application callback. */
+    /** Sets the zero-based selection without invoking a click or an application callback. */
     public void syncSelection(int index) {
         GlassSession.requireMainThread();
         if (!initialized || index != selection.selected()) {

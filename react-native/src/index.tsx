@@ -4,7 +4,10 @@ import Control, {type Payload} from './FluvetroControlNativeComponent';
 import Marker from './FluvetroSourceNativeComponent';
 
 export type GlassLabel = string | {text: string; enabled?: boolean; icon?: string};
-/** Commit the preview anywhere, require release inside the control, or hit the item under the finger. */
+/**
+ * 'preview' selects the previewed item even outside the bar. 'inside' cancels
+ * outside the original bounds. 'hitItem' selects the enabled item under the finger.
+ */
 export type DragReleasePolicy = 'preview' | 'inside' | 'hitItem';
 export type GlassOptions = {
   source: string;
@@ -27,7 +30,7 @@ export type GlassOptions = {
       items: readonly GlassLabel[];
       selected: number;
       allowVerticalScroll?: boolean;
-      /** Defaults to 'preview'. Only the final release point is tested. */
+      /** Applied on release. The preview follows the drag and can differ from the item under the finger. Defaults to 'preview'. */
       dragReleasePolicy?: DragReleasePolicy;
       label?: never;
       clickable?: never;
@@ -57,7 +60,7 @@ export function GlassBackdrop({name, revision, children, ...props}: ViewProps & 
   );
 }
 
-/** Native input commits immediately. Reflect change.index in the next options snapshot. */
+/** The native selection changes before the 'change' event. Include its index in the next options object. */
 export function GlassView({options, style, testID, onGlassEvent}: {
   options: GlassOptions;
   style: StyleProp<ViewStyle>;

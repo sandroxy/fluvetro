@@ -1,3 +1,5 @@
 <resources>
     <string name="change_background">Change background</string>
+    <string name="circles">Circles</string>
+    <string name="stripes">Stripes</string>
 </resources>

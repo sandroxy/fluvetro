@@ -1,9 +1,6 @@
 # Fluvetro distribution
 
-The Gradle version in `native/android/gradle.properties` and the npm version in
-`react-native/package.json` must agree. Update the integration examples, package
-notes and changelog with the same version. Check [development requirements](DEVELOPMENT.md)
-and [release policy](release-policy.json) before freezing the source commit.
+Match `fluvetroVersion` in `native/android/gradle.properties` to the npm version in `react-native/package.json`. Update versioned dependency examples and both changelogs. Review the [consumer documentation](DEVELOPMENT.md#review-the-guides) and [release policy](release-policy.json) before freezing the source commit. Reserve a new version for new package bytes. Never move an existing release tag or overwrite a published package to update its documentation.
 
 ## Build locally
 
@@ -192,20 +189,18 @@ output. Never publish a placeholder, repack the adapter or publish a version twi
 
 ### 5. Uni marketplace and public verification
 
-Run the local command with `--channel uniapp`. From the verifier repository,
-stage the accepted module with
-`verification/fluvetro/stage.sh --candidate "$CANDIDATE" uniapp-uts`. Open
-the printed consumer in HBuilderX. Compare `uni_modules/Sandrox-Fluvetro`
-with the accepted shared ZIP, then right-click the module and choose
-[发布到插件市场](https://uniapp.dcloud.net.cn/plugin/publish.html). Use the
-packaged metadata, readme and changelog. Classic nvue and uni-app x Vapor
-share this ID. The legacy native plugin remains a separate offline download.
+Run the local verification command with `--channel uniapp` and retain the two ZIP digests. In the verifier repository, set `CANDIDATE` to the absolute path of the accepted manifest. Prepare the fixed classic UTS consumer if needed, then switch it to upload mode.
 
-Run **Verify UniApp Release Assets** with `version`, `uts_sha256` and
-`legacy_sha256` from the local command. It checks the GitHub ZIPs and embedded
-native files. Separately import the marketplace module into both consumer modes
-and compare the code, libraries, platform declarations and configuration.
-Review any marketplace metadata normalization and test the examples.
+```sh
+verification/fluvetro/stage.sh --candidate "$CANDIDATE" uniapp-uts
+python3 -B verification/platforms/uniapp/workspace.py market-upload fluvetro uts --candidate "$CANDIDATE"
+```
+
+Open the printed `fluvetro-uts` project in HBuilderX. Compare `uni_modules/Sandrox-Fluvetro` with the accepted UTS ZIP before editing the listing. Check the publisher, plugin ID and version. Right-click **the module** and choose [发布到插件市场](https://uniapp.dcloud.net.cn/plugin/publish.html). Keep the host private. Classic nvue and x Vapor share one listing. The legacy ZIP is a separate offline download.
+
+Use the packaged listing by default. If the listing needs editorial corrections after freeze, review the [marketplace guide](uni/uts/readme.md), [Uni changelog](uni/changelog.md) and the `metadata.description` for UTS in [packaging.gradle](uni/packaging.gradle) against the tagged API. Apply only these approved presentation changes in HBuilderX. Compare the resulting files with the original ZIP and review the text diff. Stop if any code, libraries, notices, installation settings, platform declarations, identity or version differ. Preserve the original ZIP, signatures and acceptance receipt. The listing review is separate from archive verification.
+
+Run **Verify UniApp Release Assets** with `version`, `uts_sha256` and `legacy_sha256` from the local command. That workflow verifies the GitHub ZIPs and embedded libraries. Once the listing is public, follow the Fluvetro instructions in the verifier repository for `market-import` and `market-verify` in both `uts` and `x`. Check the downloaded module, review marketplace changes to displayed metadata and test each page. Only then direct installation instructions to the marketplace.
 
 Reinstall from the public channels without local substitutions. Record the
 stable version in the verifier only after public acceptance. Pin the native

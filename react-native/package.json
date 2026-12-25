@@ -1,7 +1,7 @@
 {
   "name": "@sandrox/fluvetro",
   "version": "1.0.0",
-  "description": "Native Android and UIKit glass surfaces and selection for React Native",
+  "description": "Liquid glass cards, buttons and draggable tab selectors for React Native on Android and iOS",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

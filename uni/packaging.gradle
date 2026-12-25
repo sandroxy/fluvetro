@@ -20,7 +20,7 @@ if (!(simulatorArch in ["x86_64", "arm64"])) {
     if (legacy && !findProject(":fluvetro-legacy")) return
     def components = ["fluvetro", "fluvetro-controls"]
     def metadata = [id: pluginId, name: pluginId, displayName: "Fluvetro", version: versionName,
-        description: "Native liquid glass surfaces and selection",
+        description: "为经典 uni-app 的 nvue 页面添加液态玻璃按钮、卡片和可拖动的底栏。",
         license: "Apache-2.0", repository: "https://github.com/sandroxy/fluvetro"]
     if (legacy) {
         components.add("fluvetro-legacy")
@@ -36,7 +36,7 @@ if (!(simulatorArch in ["x86_64", "arm64"])) {
         }
     } else {
         metadata.displayName = "Fluvetro 液态玻璃"
-        metadata.description = "适用于经典 uni-app nvue 和 uni-app x Vapor 的原生液态玻璃表面与选择器"
+        metadata.description = "为 Android 和 iOS 应用添加液态玻璃按钮、卡片和可拖动的底栏。支持经典 uni-app nvue 与 uni-app x Vapor。"
         metadata.keywords = ["液态玻璃", "选择器", "nvue", "UTS", "uni-app-x"]
         metadata.engines = [HBuilderX: "^5.26", "uni-app": "^5.26", "uni-app-x": "^5.26"]
         metadata.dcloudext = [type: "uts", darkmode: "√", declaration: [
