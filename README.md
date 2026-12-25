@@ -29,18 +29,21 @@ iOS 原生支持 iOS 13 及以上，iOS 26 及以上使用系统液态玻璃，�
 在系统液态玻璃上拖动横向选择器时，Fluvetro 通过 Metal 折射内层面板的边界、图标和文字。镜片边缘可透出背景并呈现色散。
 打开“减弱动态效果”会关闭这层预览。
 降低透明度时使用回退颜色。两端默认衬色一致，折射和光影随平台、背景及系统偏好而变化。
-当前源码的版本为 1.0.0。公开仓库发布前请使用本地构建，并在目标应用中验收画面、手感和性能。
 
 ## 接入
 
-[iOS 接入说明](native/ios/README.md)介绍如何以本地 Swift Package 接入 UIKit。
+| 平台 | 1.0.0 安装方式 | 指南 |
+| --- | --- | --- |
+| Android | [Maven Central](https://central.sonatype.com/artifact/io.github.sandroxy/fluvetro) · `io.github.sandroxy:fluvetro:1.0.0` | [原生 View](native/android/README.md) |
+| iOS | 在 Swift Package Manager 中添加 `https://github.com/sandroxy/fluvetro.git`，选择版本 `1.0.0` | [UIKit](native/ios/README.md) |
+| React Native | [npm](https://www.npmjs.com/package/@sandrox/fluvetro) · `npm install @sandrox/fluvetro@1.0.0` | [Fabric 与 Paper](doc/frameworks.md#react-native) |
+| 经典 uni-app UTS 与 uni-app x | 从 [DCloud 插件市场](https://ext.dcloud.net.cn/plugin?name=Sandrox-Fluvetro) 导入 `Sandrox-Fluvetro` | [nvue 与 Vapor](doc/frameworks.md#经典-uni-app-与-uni-app-x) |
+| 经典 uni-app legacy | 从 [GitHub Releases](https://github.com/sandroxy/fluvetro/releases) 下载 `fluvetro-uniapp-legacy-1.0.0.zip` | [原生插件](doc/frameworks.md#经典-uni-app-与-uni-app-x) |
 
-Android 从源码构建 AAR 或本地 Maven 仓库，按 [Android 接入说明](native/android/README.md) 使用。
-普通表面可直接使用 `GlassLayout`；已有控件可使用 `GlassSurface`，选择容器可使用 `GlassSelection`。
-相关表面复用一个 `GlassSession`，页面暂时隐藏时保留该会话，最终销毁时关闭。
+Android 新建表面可直接使用 `GlassLayout`，已有控件可使用 `GlassSurface`，选择容器可使用
+`GlassSelection`。相关表面复用一个 `GlassSession`，页面暂时隐藏时保留该会话，最终销毁时关闭。
+在目标应用中验收画面、手感和性能。
 
-- [Android 接入](native/android/README.md)介绍本地依赖、原生绑定、生命周期与回退。
-- [框架接入](doc/frameworks.md)介绍 RN、Uni 三种模式的安装、背景、配置与事件。
 - [材质契约](doc/materials.md)：默认规则、背景能力、操作语义、资源与失败范围。
 - [开发与检查](DEVELOPMENT.md)介绍工程入口和测试范围。
 - [版本记录](CHANGELOG.md)和[制品准备](RELEASING.md)供升级和发布时查阅。

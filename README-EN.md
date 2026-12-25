@@ -44,23 +44,22 @@ to refract the inset panel, icons and text together. The clear rim reveals
 the background and disperses colors. Reduce Motion disables this preview.
 Both platforms share default tint values. Refraction and lighting respond to
 the platform, backdrop and system preferences.
-This source tree targets 1.0.0. Use local builds until the corresponding artifacts are published.
-Verify appearance, interaction and performance in the target app.
 
 ## Integration
 
-For UIKit, add the local Swift package using the [iOS guide](native/ios/README.md).
+| Platform | Install 1.0.0 | Guide |
+| --- | --- | --- |
+| Android | [Maven Central](https://central.sonatype.com/artifact/io.github.sandroxy/fluvetro) · `io.github.sandroxy:fluvetro:1.0.0` | [Native Views](native/android/README-EN.md) |
+| iOS | Add `https://github.com/sandroxy/fluvetro.git` in Swift Package Manager and select version `1.0.0` | [UIKit](native/ios/README.md) |
+| React Native | [npm](https://www.npmjs.com/package/@sandrox/fluvetro) · `npm install @sandrox/fluvetro@1.0.0` | [Fabric and Paper](doc/frameworks-EN.md#react-native) |
+| Classic uni-app UTS and uni-app x | Import `Sandrox-Fluvetro` from the [DCloud Marketplace](https://ext.dcloud.net.cn/plugin?name=Sandrox-Fluvetro) | [nvue and Vapor](doc/frameworks-EN.md#classic-uni-app-and-uni-app-x) |
+| Classic uni-app legacy | Download `fluvetro-uniapp-legacy-1.0.0.zip` from [GitHub Releases](https://github.com/sandroxy/fluvetro/releases) | [Native plugin](doc/frameworks-EN.md#classic-uni-app-and-uni-app-x) |
 
-For Android, build an AAR or local Maven repository from source and follow the
-[Android guide](native/android/README-EN.md). Use `GlassLayout` for an ordinary
-surface, `GlassSurface` for an existing control, or `GlassSelection` for a choice
-container. Related surfaces reuse one `GlassSession`; retain it while pages are
-temporarily hidden and close it when the logical owner is destroyed.
+On Android use `GlassLayout` for an ordinary surface, `GlassSurface` for an existing
+control, or `GlassSelection` for a choice container. Related surfaces can reuse one
+`GlassSession`. Retain it while pages are temporarily hidden and close it when
+the owner is destroyed. Check appearance, interaction and performance in the target app.
 
-- [Android integration](native/android/README-EN.md) covers local dependencies,
-  native bindings, lifecycle forwarding and fallback.
-- [Framework integration](doc/frameworks-EN.md) covers installation, sources,
-  configuration and events for React Native and all three Uni integrations.
 - [Material contract](doc/materials.md): defaults, background capabilities,
   interaction semantics, resources and failure ownership.
 - [Development and checks](DEVELOPMENT.md): build entry points and verification scope.

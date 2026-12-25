@@ -1,17 +1,15 @@
 # UIKit integration
 
-Open the repository root as a local Swift package, link the `Fluvetro` product
-to your iOS target, and import `Fluvetro`. Build with Xcode 26 or later. The
-deployment target is iOS 13. Use UIKit objects on the main actor.
-
-Once the version tag is public, you can also add the package by URL:
+Use Xcode 26 or later and target iOS 13 or later. Add the package by URL in
+Swift Package Manager or declare it in your package manifest.
 
 ```swift
 .package(url: "https://github.com/sandroxy/fluvetro.git", exact: "1.0.0")
 ```
 
 Link the product with `.product(name: "Fluvetro", package: "fluvetro")`.
-Keep the local Swift package when testing an unpublished build.
+For a local build, add the repository root as a local package instead.
+Import `Fluvetro` in your UIKit code and call its APIs on the main actor.
 
 ## Content and interactions
 

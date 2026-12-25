@@ -8,10 +8,19 @@ API 33 及以上。所有接口、订阅和绘制在主线程调用。
 直接绑定原生控件只需 `fluvetro`。React Native 和 Uni 通过可选的
 `fluvetro-controls` 共用原生控件，安装与配置见[框架接入](../../doc/frameworks.md)。
 
+## Maven Central
+
+在项目依赖仓库中启用 `mavenCentral()`，在应用模块中添加依赖。
+
+```kotlin
+dependencies {
+    implementation("io.github.sandroxy:fluvetro:1.0.0")
+}
+```
+
 ## 本地依赖
 
-1.0.0 发布到 Maven Central 后，在依赖仓库中启用 `mavenCentral()`，使用下方坐标即可。
-发布前或从源码集成时，安装 JDK 17 与 Android SDK 36，配置 `ANDROID_HOME` 或本目录
+如需从源码构建，保留上面的依赖声明。安装 JDK 17 与 Android SDK 36，配置 `ANDROID_HOME` 或本目录
 被忽略的 `local.properties`，然后在仓库根目录执行：
 
 ```sh
@@ -34,14 +43,6 @@ dependencyResolutionManagement {
             }
         }
     }
-}
-```
-
-在应用模块中添加依赖：
-
-```kotlin
-dependencies {
-    implementation("io.github.sandroxy:fluvetro:1.0.0")
 }
 ```
 

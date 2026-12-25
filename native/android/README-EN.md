@@ -10,10 +10,20 @@ Native bindings need only `fluvetro`. React Native and Uni share the optional
 `fluvetro-controls` library. See [framework integration](../../doc/frameworks-EN.md)
 for installation and configuration.
 
+## Maven Central
+
+Enable `mavenCentral()` in the project's dependency repositories and add
+the dependency to your application module.
+
+```kotlin
+dependencies {
+    implementation("io.github.sandroxy:fluvetro:1.0.0")
+}
+```
+
 ## Local dependency
 
-Once 1.0.0 is on Maven Central, enable `mavenCentral()` and use the dependency below.
-For local builds, including prerelease testing, install JDK 17 and Android SDK 36, configure
+For a local build, keep the dependency declaration above. First, install JDK 17 and Android SDK 36, configure
 `ANDROID_HOME` or this directory's ignored `local.properties`, then run from the
 repository root:
 
@@ -38,14 +48,6 @@ dependencyResolutionManagement {
             }
         }
     }
-}
-```
-
-Add the dependency to the application module:
-
-```kotlin
-dependencies {
-    implementation("io.github.sandroxy:fluvetro:1.0.0")
 }
 ```
 

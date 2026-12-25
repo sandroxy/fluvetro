@@ -5,9 +5,8 @@
 Android adapters use `fluvetro-controls`. On iOS the adapters use the same
 [UIKit controls](../native/ios/README.md) as native clients. The host sends
 configuration and receives discrete events. Native code handles the material,
-press feedback, selection preview and spring motion. Run the commands below
-at the repository root with JDK 17 and Android SDK 36. For iOS builds also use
-macOS, Xcode 26 or later and CocoaPods. The commands below build local packages.
+press feedback, selection preview and spring motion. For source builds, run the Gradle commands at the repository root with JDK 17
+and Android SDK 36. For iOS builds use macOS, Xcode 26 or later and CocoaPods.
 
 ## React Native
 
@@ -16,9 +15,9 @@ Gradle plugin. Set Android `minSdk` to at least 24. API 24–32 use native
 fallback.
 The iOS minimum is 15.1. Fabric and Paper expose the same JS API on both platforms.
 
-Once both 1.0.0 releases are public, install with `npm install @sandrox/fluvetro@1.0.0`
-and enable `mavenCentral()` in the Android dependency repositories. For local builds,
-including prerelease testing, use the following commands.
+Run `npm install @sandrox/fluvetro@1.0.0` in your app and enable
+`mavenCentral()` in its Android dependency repositories. For a local build,
+run the following commands at the root of the Fluvetro repository.
 
 ```sh
 native/android/gradlew -p native/android prepareReactNative
@@ -45,9 +44,18 @@ screen becomes inactive and restore it when the screen returns.
 
 ## Classic uni-app and uni-app x
 
-Choose one command for your project. Each directory includes both Android
-libraries. Install one mode per app. Replace the entire directory on upgrade
-and rebuild the custom runtime or app that contains the native components.
+Classic UTS and uni-app x can import the same module from the
+[DCloud Marketplace](https://ext.dcloud.net.cn/plugin?name=Sandrox-Fluvetro).
+Alternatively, download `fluvetro-uniapp-1.0.0.zip` from
+[GitHub Releases](https://github.com/sandroxy/fluvetro/releases) and extract
+it into `uni_modules/Sandrox-Fluvetro/`. For legacy, extract the separate
+`fluvetro-uniapp-legacy-1.0.0.zip` into `nativeplugins/`.
+Each package includes both Android libraries. Install one mode per app.
+Replace the entire directory on upgrade and rebuild the custom runtime or app.
+
+### Build Uni packages from source
+
+Choose one command for your project.
 
 ```sh
 native/android/gradlew -p native/android prepareUniLegacy -PclassicSdk=/path/to/classic/android
@@ -71,6 +79,8 @@ The device framework targets iOS 13. The Vapor example targets iOS 15.
 The app must also meet the requirements of its host and runtime. The classic 5.26
 offline SDK ships a `DCloudUTSExtAPI.framework` built for iOS 15. Before supporting
 iOS 13 or 14, check the deployment targets of all frameworks linked into the app.
+
+### Page integration
 
 The examples target HBuilderX 5.26, Vue 3 and the matching offline SDKs.
 Copy a page to the app's `pages` directory and register its path without the

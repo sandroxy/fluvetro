@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 (unreleased)
+## 1.0.0
 
 - Android View surfaces, press feedback and horizontal selection with explicit backdrop ownership, resource budgets and native fallback.
 - UIKit surfaces using system materials with a refractive selection preview on supported devices.

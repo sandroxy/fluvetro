@@ -4,8 +4,8 @@
 
 Android 适配器共用原生 `fluvetro-controls`，iOS 适配器共用 [UIKit 控件](../native/ios/README.md)。
 宿主传入配置并接收离散事件。材质、按压、选择预览与回弹由对应的原生实现处理。
-下列命令在仓库根目录执行，需要 JDK 17 和 Android SDK 36。构建 iOS 还需要 macOS、
-Xcode 26 及以上版本和 CocoaPods。以下步骤可从源码生成本地制品。
+从源码构建时，在仓库根目录执行 Gradle 命令，需要 JDK 17 和 Android SDK 36。
+构建 iOS 工程还需要 macOS、Xcode 26 及以上版本和 CocoaPods。
 
 ## React Native
 
@@ -13,8 +13,8 @@ Xcode 26 及以上版本和 CocoaPods。以下步骤可从源码生成本地制�
 Android 工程的 `minSdk` 至少为 24。API 24 至 32 使用原生回退。
 iOS 最低为 15.1。两端的 Fabric 和 Paper 使用相同的 JS 接口。
 
-npm 和 Maven Central 均发布 1.0.0 后，可使用 `npm install @sandrox/fluvetro@1.0.0`，
-并在 Android 依赖仓库启用 `mavenCentral()`。发布前或本地开发时执行以下命令。
+在应用目录执行 `npm install @sandrox/fluvetro@1.0.0`，并在 Android 依赖仓库启用
+`mavenCentral()`。如果希望从源码打包，可在 Fluvetro 仓库根目录执行以下命令。
 
 ```sh
 native/android/gradlew -p native/android prepareReactNative
@@ -36,8 +36,15 @@ iOS 上 `GlassBackdrop` 只是布局容器，UIKit 直接使用控件后方的�
 
 ## 经典 uni-app 与 uni-app x
 
-根据项目选择一个命令。每个安装包均已包含两个 Android 库。同一应用只装一个模式，
-升级时替换完整目录，并重新构建包含原生组件的基座或应用。
+经典 UTS 和 uni-app x 可从 [DCloud 插件市场](https://ext.dcloud.net.cn/plugin?name=Sandrox-Fluvetro)
+导入同一模块，也可以从 [GitHub Releases](https://github.com/sandroxy/fluvetro/releases) 下载
+`fluvetro-uniapp-1.0.0.zip`，解压到 `uni_modules/Sandrox-Fluvetro/`。
+legacy 使用单独的 `fluvetro-uniapp-legacy-1.0.0.zip`，解压到 `nativeplugins/`。
+每个包都包含两个 Android 库。同一应用只装一种模式，升级时替换完整目录，并重新构建基座或应用。
+
+### 从源码构建 Uni 包
+
+根据项目选择一个命令。
 
 ```sh
 native/android/gradlew -p native/android prepareUniLegacy -PclassicSdk=/path/to/classic/android
@@ -55,6 +62,9 @@ native/android/gradlew -p native/android prepareUniUts
 
 输出目录位于 `native/android/build/uni/`。经典 UTS 和 uni-app x 共用
 `uts/Sandrox-Fluvetro`，由编译器按项目类型选择入口。legacy 使用 `legacy/Sandrox-Fluvetro`。
+
+### 页面接入
+
 示例使用 HBuilderX 5.26、Vue 3 和对应平台的离线 SDK。可将页面复制到宿主的 `pages`，在 `pages.json` 注册不带后缀的路径。
 
 | 模式 | 安装与页面入口 |
